@@ -31,9 +31,14 @@ expect() { # status path [text in the body]
 expect 404 /.env
 expect 403 /api/ws/events
 expect 503 /api/health "Service is starting up"
+expect 503 "/ws?token=secret-query" "WebSocket service is starting up"
 expect 502 "/auth/reset-password?token=secret-query" "<html"
 expect 503 "/api/auth/reset-password/secret-path?callbackURL=secret-query"
 expect 503 "/API/auth/Reset-Password//secret-path"
+expect 503 "/api/auth/reset-password%2Fsecret-path"
+expect 502 "/auth/reset-password%3Ftoken=secret-query"
+# Its error page fails too (no such file), which Caddy reports in its default log.
+expect 502 "/FAVICON.ICO?token=secret-query"
 
 sleep 1 # Docker collects the last lines on its own time
 logs="$(docker logs "$container" 2>&1)"

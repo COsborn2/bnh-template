@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type LiveTemplate, type Spec, templateDifferences } from "../infra/railway-template/check";
 import template from "../infra/railway-template/template.json";
@@ -9,6 +9,8 @@ const spec: Spec = template;
 /** What Railway would return for a template that matches the spec. */
 function liveTemplate(): LiveTemplate {
   return {
+    code: spec.code,
+    status: "PUBLISHED",
     name: spec.name,
     description: spec.description,
     serializedConfig: {
@@ -95,6 +97,16 @@ describe("the Railway template's contents", () => {
     ).toEqual([]);
   });
 
+  test("every link to it uses its code", () => {
+    const stale = ["README.md", "DEPLOYMENT.md", "CLAUDE.md", "infra/railway-template/README.md"].flatMap((file) => {
+      const text = readFileSync(resolve(import.meta.dir, "..", file), "utf8");
+      const codes = [...text.matchAll(/(?:railway\.com\/deploy\/|Railway template `)([\w-]+)/g)].map(([, code]) => code);
+      if (!codes.length) return [`${file}: no link`];
+      return [...new Set(codes)].filter((code) => code !== spec.code).map((code) => `${file}: ${code}`);
+    });
+    expect(stale).toEqual([]);
+  });
+
   test("its description fits Railway's limit", () => {
     expect(spec.description.length).toBeLessThanOrEqual(75);
   });
@@ -109,6 +121,7 @@ describe("templateDifferences", () => {
 
   test("names what was changed, removed or added by hand", () => {
     const live = liveTemplate();
+    live.code = "old-code";
     const { "id-api": api, "id-cron": cron, "id-migrate": migrate, "id-Postgres": postgres, "id-proxy": proxy } = live.serializedConfig.services;
     api!.deploy!.healthcheckPath = null;
     api!.variables!.WS_API_SECRET!.defaultValue = "${{shared.WS_API_SECRET}}";
@@ -122,6 +135,7 @@ describe("templateDifferences", () => {
     live.serializedConfig.services.extra = { name: "extra" };
 
     expect(templateDifferences(spec, live)).toEqual([
+      `code: want "${spec.code}", have "old-code"`,
       "extra: not in template.json",
       "Postgres public TCP port: want false, have true",
       "migrate restart retries: want 10, have 0",

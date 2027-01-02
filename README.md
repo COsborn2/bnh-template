@@ -364,7 +364,7 @@ In a deployed app, no account is an admin to begin with: [Make yourself an admin
 
 ## Deployment
 
-The [Railway template](https://railway.com/deploy/SHLeZJ) creates the whole Railway project in one step. Follow "Quick Start" in [DEPLOYMENT.md](./DEPLOYMENT.md#quick-start-the-railway-template), which also covers Turnstile, email, Google sign-in and your first admin account. The rest of that guide includes:
+The [Railway template](https://railway.com/deploy/bun-nextjs-hono-starter) creates the whole Railway project in one step. Follow "Quick Start" in [DEPLOYMENT.md](./DEPLOYMENT.md#quick-start-the-railway-template), which also covers Turnstile, email, Google sign-in and your first admin account. The rest of that guide includes:
 
 - recommended service layout
 - GHCR image-based Railway service setup (with a source-build fallback)
@@ -477,6 +477,8 @@ Keep `@cosborn2/ui` pinned to an exact published version and commit the registry
 
 Review `@cosborn2/ui` minor, major, and prerelease upgrades manually. Dependabot ignores its minor and major updates and keeps UI updates out of dependency groups. Automatic approval and merging require a patch update between two stable versions with complete version metadata; beta updates and missing metadata require manual review.
 
+<!-- template-only -->
 ## License
 
-MIT
+[MIT](./LICENSE)
+<!-- /template-only -->

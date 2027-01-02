@@ -1,15 +1,19 @@
-// Keeps credentials in URLs out of the web's traces. An emailed link's token
-// (a password reset's, say) is a credential: the API leaves it out of its own
-// spans (apps/api/src/lib/log-path.ts), and this does the same for the web's,
-// where Next's request span records the page URL as http.target and the fetch
-// instrumentation records the API URL it calls.
+// Keeps credentials and addresses in URLs out of the web's traces. Next's
+// request span records the page URL as http.target and the fetch
+// instrumentation records the API URL it calls; an emailed link's token, an
+// email address, an admin's search or an OAuth code sits in the query. The API
+// and the proxy leave the same parts out of theirs
+// (apps/api/src/lib/log-path.ts, and the proxy's log format).
 import type { Span, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 
-/** `value` with the `token` query value and a reset link's token segment replaced. */
-export function redactUrlTokens(value: string): string {
+/**
+ * `value` without any URL's query string or a password-reset link's token,
+ * also when a mail client encoded the link's `?` or `/`.
+ */
+export function redactUrls(value: string): string {
   return value
-    .replace(/([?&]token=)[^&#\s]*/g, "$1[redacted]")
-    .replace(/(\/api\/auth\/reset-password\/)[^/?#\s]+/g, "$1[redacted]");
+    .replace(/(\/reset-password(?:\/|%2f))[^?#\s]+/gi, "$1:token")
+    .replace(/(?:\?|%3f)\S*/gi, "");
 }
 
 /**
@@ -17,14 +21,14 @@ export function redactUrlTokens(value: string): string {
  * http.url, resource.name and the like are all set then), before anything
  * can export them.
  */
-export class RedactUrlTokensSpanProcessor implements SpanProcessor {
+export class RedactUrlsSpanProcessor implements SpanProcessor {
   onStart(span: Span): void {
     for (const [key, value] of Object.entries(span.attributes)) {
       if (typeof value !== "string") continue;
-      const redacted = redactUrlTokens(value);
+      const redacted = redactUrls(value);
       if (redacted !== value) span.setAttribute(key, redacted);
     }
-    const name = redactUrlTokens(span.name);
+    const name = redactUrls(span.name);
     if (name !== span.name) span.updateName(name);
   }
 

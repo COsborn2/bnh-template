@@ -33,6 +33,12 @@ interface ChatMessage {
 
 const TOPIC = "chat:general";
 
+/**
+ * Keeps any message inside the WebSocket service's 16 KB frame limit
+ * (apps/ws), past which it closes the connection instead of delivering it.
+ */
+const MAX_MESSAGE_LENGTH = 2000;
+
 const STATUS_LABEL: Record<WebSocketStatus, string> = {
   connecting: "Connecting...",
   connected: "Connected",
@@ -238,6 +244,7 @@ export function ChatPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Type a message..."
+          maxLength={MAX_MESSAGE_LENGTH}
           autoFocus
           wrapperClassName="flex-1"
         />

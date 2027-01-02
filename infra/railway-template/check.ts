@@ -18,7 +18,7 @@ type SpecService = {
   variables: Record<string, { value: string; description: string }>;
   optional?: string[];
 };
-export type Spec = { code: string; name: string; description: string; services: Record<string, SpecService> };
+export type Spec = { id: string; code: string; name: string; description: string; services: Record<string, SpecService> };
 
 type LiveService = {
   name: string;
@@ -36,6 +36,8 @@ type LiveService = {
   > | null;
 };
 export type LiveTemplate = {
+  code: string;
+  status: string;
   name: string;
   description: string | null;
   serializedConfig: { services: Record<string, LiveService> };
@@ -54,6 +56,8 @@ export function templateDifferences(expected: Spec, live: LiveTemplate): string[
     }
   };
 
+  compare("code", expected.code, live.code);
+  compare("status", "PUBLISHED", live.status);
   compare("name", expected.name, live.name);
   compare("description", expected.description, live.description);
 
@@ -104,13 +108,15 @@ export function templateDifferences(expected: Spec, live: LiveTemplate): string[
 }
 
 if (import.meta.main) {
-  // Anyone with the code can read a template, so this needs no token.
+  // Anyone can read a published template, so this needs no token. Asked for by
+  // id, because publishing a template can change its code. Railway answers that
+  // only when `status` is among the fields ("Not Authorized" otherwise).
   const response = await fetch("https://backboard.railway.com/graphql/v2", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      query: "query ($code: String!) { template(code: $code) { name description serializedConfig } }",
-      variables: { code: spec.code },
+      query: "query ($id: String!) { template(id: $id) { code status name description serializedConfig } }",
+      variables: { id: spec.id },
     }),
   });
   const { data, errors } = (await response.json()) as {
@@ -118,7 +124,7 @@ if (import.meta.main) {
     errors?: { message: string }[];
   };
   if (!data?.template) {
-    console.error(`Could not read template ${spec.code}: ${errors?.[0]?.message ?? response.status}`);
+    console.error(`Could not read template ${spec.id}: ${errors?.[0]?.message ?? response.status}`);
     process.exit(2);
   }
   const differences = templateDifferences(spec, data.template);

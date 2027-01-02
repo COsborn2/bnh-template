@@ -1,5 +1,6 @@
 {
-  "code": "SHLeZJ",
+  "id": "da092721-5130-49bf-b16b-2ad72d1f57aa",
+  "code": "bun-nextjs-hono-starter",
   "name": "Bun + Next.js + Hono starter",
   "description": "Next.js, Hono API, WebSockets, Postgres, Redis and Caddy, wired together.",
   "services": {

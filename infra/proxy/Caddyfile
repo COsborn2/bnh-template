@@ -1,9 +1,10 @@
 # How every log line is written, access and error logs alike. Only the path of
 # a URL is kept: a query string can carry an emailed link's token, an address
 # or an OAuth code. The one token in a path, a password-reset link's, is cut.
+# So are both when a mail client encoded the link's `?` or `/`.
 (log_format) {
 	format filter {
-		request>uri regexp "(?i)(/reset-password/)[^?]*|\?.*" "${1}"
+		request>uri regexp "(?i)(/reset-password(?:/|%2f))[^?]*|(?:\?|%3f).*" "${1}"
 		request>headers delete
 		request>remote_port delete
 		request>tls delete
