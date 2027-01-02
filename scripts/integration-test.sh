@@ -51,7 +51,7 @@ pull_test_image() {
 }
 
 pull_test_image postgres:18-alpine
-pull_test_image redis:7-alpine
+pull_test_image redis:8-alpine
 
 docker run --pull=never -d --rm --name "$PG_CONTAINER" \
   -e POSTGRES_USER=postgres \
@@ -59,7 +59,7 @@ docker run --pull=never -d --rm --name "$PG_CONTAINER" \
   -e POSTGRES_DB=myapp_test \
   -p "$PG_PORT":5432 postgres:18-alpine >/dev/null
 docker run --pull=never -d --rm --name "$REDIS_CONTAINER" \
-  -p "$REDIS_PORT":6379 redis:7-alpine >/dev/null
+  -p "$REDIS_PORT":6379 redis:8-alpine >/dev/null
 
 # -h 127.0.0.1 so the init-phase temporary server (unix socket only) never
 # reads as ready.

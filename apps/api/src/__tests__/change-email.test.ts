@@ -45,8 +45,7 @@ const captured: CapturedEmail[] = [];
 
 const sent = { id: "test", error: null };
 
-// Every export, through emailStub (a mocked module keeps the export names it
-// was first given, so a partial stub breaks whichever suite loads next).
+// Every export, through emailStub: one a partial stub omits could stay real.
 mock.module("@app/email", () =>
   emailStub({
     sendVerificationEmail: async (to: string, url: string) => {

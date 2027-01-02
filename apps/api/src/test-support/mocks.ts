@@ -1,17 +1,15 @@
 /**
- * Process-global module mocks shared by the API test suites.
+ * Module mocks shared by the API test suites.
  *
- * `mock.module` is process-global and last-write-wins across every file in
- * one `bun test` run, and a module that already evaluated against a mock keeps
- * the export-name set it saw — so a stub that omits a name one suite's graph
- * needs is an import-time SyntaxError in whichever suite loads next. Keeping
- * the full export set here (instead of one hand-copied object per suite) is
- * what stops the sets drifting apart. Each suite still registers the mock
- * itself, passing handles for the exports it asserts on:
+ * An export a stub omits is `undefined`, or still the real one if the module
+ * was already loaded, so an incomplete stub can quietly reach Redis or send an
+ * email. Keeping the full export set here (instead of one hand-copied object
+ * per suite) is what stops the sets drifting apart. Each suite still registers
+ * the mock itself, passing handles for the exports it asserts on:
  *
  *   mock.module("../lib/redis.js", () => redisStub({ publishEvent }));
  *
- * A suite that must load the REAL module despite a sibling's mock imports it
+ * A suite that must load the REAL module beside its mock imports it
  * as `./module.js?real` (see types/query-specifier-imports.d.ts).
  */
 import { mock } from "bun:test";
@@ -37,8 +35,8 @@ type EmailLib = typeof import("@app/email");
 /**
  * Every export of @app/email as a mock that sends nothing. Typed against
  * the real module, so a new sender fails the typecheck here until it's
- * added, instead of failing whichever suite loads after a stale stub. Pass
- * handles for the senders a suite asserts on:
+ * added, instead of being sent for real. Pass handles for the senders a suite
+ * asserts on:
  *
  *   mock.module("@app/email", () => emailStub({ sendVerificationEmail }));
  */

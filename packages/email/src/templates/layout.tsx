@@ -6,7 +6,7 @@ import {
   Preview,
   Section,
   Text,
-} from "@react-email/components";
+} from "react-email";
 import type { CSSProperties, ReactNode } from "react";
 
 const APP_NAME = process.env.APP_NAME || "MyApp";

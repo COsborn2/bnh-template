@@ -44,8 +44,9 @@ by environment variables.
   `packages/test-support/src/network-guard.ts`); the API's are in
   `apps/api/src/__tests__/network-fakes.ts` (DNS MX lookups, Have I Been Pwned,
   Turnstile). A new workspace with tests needs the same preload. Web component tests are
-  colocated `*.test.tsx` files using `renderToString`. bun's `mock.module` is
-  process-global across test files — import `./x.js?real` to bypass a leaked mock.
+  colocated `*.test.tsx` files using `renderToString`. bun's `mock.module` lasts
+  until the end of the test file that calls it (mocks a preload installs apply to every
+  file) — import `./x.js?real` for the real module inside a file that mocks it.
 - DB latency is round trips, not execution: `packages/db` uses node-postgres
   (one round trip per query, directly or through a transaction-mode
   PgBouncer). On hot paths, join related rows in instead of fetching rows and
@@ -114,5 +115,5 @@ by environment variables.
   In markup and inline styles use ink rules (`border border-ink`, `2px solid
   var(--app-ink)`), hard `var(--app-shadow-*)` shadows (never blur or soft drop
   shadows), square panels, 4px controls, and `var(--bnh-radius-pill)` instead of `999`.
-- `next dev` writes `apps/web/AGENTS.md` and `apps/web/CLAUDE.md` and rewrites
-  `apps/web/next-env.d.ts`; all three are committed on purpose.
+- `next dev` writes `apps/web/AGENTS.md` (which `apps/web/CLAUDE.md` imports) and
+  rewrites `apps/web/next-env.d.ts`; all three are committed on purpose.

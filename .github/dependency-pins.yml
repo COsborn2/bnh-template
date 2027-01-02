@@ -55,6 +55,36 @@ pins:
       4. Run `bun scripts/check-peer-deps.ts`, then confirm apps/api and
          apps/web still export traces.
 
+  - id: typescript-6x
+    holds:
+      dependabot-ignore: ["typescript"]
+    reason: >-
+      typescript-eslint (root `eslint .`, and through eslint-config-next) needs
+      the TypeScript 6 compiler API: it peers on typescript <6.1.0 and throws
+      "typescript-eslint does not support TS 7.0" when it loads under 7, so CI
+      Lint fails before checking a file. The rest already works on 7.1.2: every
+      workspace typechecks unchanged and next build runs its tsc. Running 7
+      beside 6 also works but was left out: two compilers would judge the same
+      code.
+    ready-when:
+      - type: peers-accept-latest
+        package: typescript-eslint
+        peers: typescript
+      - type: peers-accept-latest
+        package: eslint-config-next
+        peers: typescript
+    lift: |-
+      1. In one PR, bump typescript-eslint and eslint-config-next to releases
+         that accept the new typescript, and `typescript` in the root and every
+         workspace package.json. No tsconfig change was needed for 7.1.2.
+      2. Delete the typescript ignore rule from .github/dependabot.yml and this
+         entry.
+      3. Run `bun run lint`, `bun run build` and `bun scripts/check-peer-deps.ts`.
+      4. TypeScript 7 has no tsserver and its language server does not load the
+         `next` plugin in apps/web/tsconfig.json: editors lose Next's own hints
+         (client/server boundary, page exports) until Next ships a replacement.
+         Nothing in lint or the build depends on them.
+
   - id: cosborn2-ui-pre-1.0
     holds:
       dependabot-ignore: ["@cosborn2/ui"]

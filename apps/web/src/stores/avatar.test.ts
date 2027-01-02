@@ -3,8 +3,7 @@ import type { AvatarOptions } from "@app/shared";
 import { useAvatarStore } from "./avatar";
 import { setViewer } from "./viewer-scope";
 
-// Fake fetch rather than mock.module("@/lib/api"): bun's module mocks are
-// process-global and would leak into lib/api.test.ts.
+// Fake fetch rather than mock.module("@/lib/api"), so the real client runs too.
 const realFetch = globalThis.fetch;
 afterAll(() => {
   globalThis.fetch = realFetch;

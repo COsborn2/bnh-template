@@ -2,9 +2,9 @@ import { mock } from "bun:test";
 
 /**
  * Module mocks for page tests; call them before the file's dynamic
- * `await import("./page")`. bun's `mock.module` is process-global and a mocked
- * module keeps the export names it was first given, so every file mocks the
- * same complete export list through here.
+ * `await import("./page")`. An export a mock omits is `undefined`, or still
+ * the real one if the module was already loaded, so every file mocks the same
+ * complete export list through here.
  */
 
 /** A no-op router at `pathname`; `redirect()` and `notFound()` throw so a test can assert them. */
