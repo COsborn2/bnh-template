@@ -60,6 +60,17 @@ by environment variables.
   3 days (`minimumReleaseAge`) and Dependabot waits 4 (`cooldown`). "Blocked by
   minimum-release-age" means the version is too new: use an older one, or pass
   `--minimum-release-age 0` for an urgent fix.
+  `scripts/check-peer-deps.ts` (CI Build) fails when an installed package gets a
+  peer outside its declared range (Bun links it anyway), so bump a package and its
+  peers together. Every pin (a Dependabot `ignore` rule, a root `overrides` entry)
+  needs an entry in `.github/dependency-pins.yml` with its reason, a
+  machine-checkable `ready-when` and lift steps; `bun scripts/dependency-pins.ts
+  check` (CI Lint) fails otherwise. OpenTelemetry stays on its 2.x line
+  (`@opentelemetry/api` 1.9.x, 2.x packages, 0.2xx experimental ones) until
+  `@vercel/otel` supports 3.x; move the whole family in one PR.
+- Hono middleware uses `defineMiddleware` from `hono/handler`, not the deprecated
+  `createMiddleware` (ESLint refuses it). After `await next()`, `c.req.routePath` is
+  the middleware's own pattern: use `respondingRoutePath(c)` (`middleware/trace-http.ts`).
 - Icons: use named imports from `lucide-react`; they render explicit SVGs in both
   server and client components. Font Awesome imports are blocked by ESLint.
 - Shared presentation comes from the standalone `COsborn2/ui` repository

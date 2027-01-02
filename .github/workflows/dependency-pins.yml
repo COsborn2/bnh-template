@@ -1,0 +1,39 @@
+name: Dependency Pins
+
+# Weekly reminder to lift pins. Evaluates each pin's ready-when in
+# .github/dependency-pins.yml against npm and bun.lock, and opens one issue
+# (label `dependency-pin`) per pin that can be lifted, with its reason and lift
+# steps. It also closes open pin issues whose pin is gone from the registry.
+# Needs no `bun install`: the script uses Bun built-ins only. Run it by hand
+# from Actions → "Dependency Pins" → Run workflow.
+on:
+  schedule:
+    - cron: "41 5 * * 1" # Mondays, 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-pins
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    name: Find Pins Ready to Lift
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Open an issue for each pin ready to lift
+        run: bun scripts/dependency-pins.ts ready --open-issues
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

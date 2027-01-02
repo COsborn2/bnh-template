@@ -19,7 +19,6 @@
     "test:scaffold": "bun test bin/create.test.ts"
   },
   "overrides": {
-    "eslint": "^9.39.4",
     "postcss": "^8.5.26"
   },
   "devDependencies": {

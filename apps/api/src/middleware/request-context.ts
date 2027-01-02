@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { logger, errorLogValue } from "../lib/logger.js";
 import { runWithRequestContext } from "../lib/request-context-store.js";
 
-export const requestContext = createMiddleware<{
+export const requestContext = defineMiddleware<{
   Variables: { requestId: string };
 }>(async (c, next) => {
   const requestId =

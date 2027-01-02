@@ -390,6 +390,7 @@ Set these in `Settings -> Secrets and variables -> Actions -> Variables`:
 | `NEXT_PUBLIC_APP_NAME` | Optional but recommended | Baked into the `web` image at build time. Falls back to `MyApp`. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Required for production auth | Baked into the `web` image at build time. Falls back to the non-functional placeholder `test` — auth forms in the deployed web image will not work until this variable is set and the image is rebuilt. |
 | `NEXT_PUBLIC_APP_URL` | Optional but recommended | The public proxy origin (same value as `BETTER_AUTH_URL`), baked into the `web` image at build time as `metadataBase`. Rebuild `web` via `Redeploy All Services` after changing it. |
+| `CI_RUNS_ON` | Optional | Runner label for every workflow job. Unset, jobs run on GitHub-hosted `ubuntu-latest`. Set it to a self-hosted runner's label to run CI there; delete it to switch back without a commit. Don't point a public repository at self-hosted runners: a fork's pull request would run its code on them. |
 
 ### `DEPENDABOT_AUTOMERGE_PAT` (optional)
 

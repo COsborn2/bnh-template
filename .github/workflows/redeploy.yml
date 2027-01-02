@@ -13,7 +13,7 @@ env:
 jobs:
   redeploy:
     name: Rebuild and Redeploy Everything
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     env:
       # Unique per run so the Railway patch always differs from the current
       # config — a plain sha tag would no-op if that sha is already deployed.

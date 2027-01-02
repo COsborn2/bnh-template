@@ -53,4 +53,18 @@ export default [
       }],
     },
   },
+  {
+    // hono 5 deprecates hono/factory's createMiddleware (removed in the next
+    // major); `defineMiddleware` is the same function under its new home.
+    files: ["apps/api/**/*.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [{
+          name: "hono/factory",
+          importNames: ["createMiddleware"],
+          message: "Use defineMiddleware from hono/handler (createMiddleware is deprecated in hono 5).",
+        }],
+      }],
+    },
+  },
 ];

@@ -2,48 +2,40 @@ version: 2
 updates:
   - package-ecosystem: "bun"
     directory: "/"
+    # Weekly, not daily: every group PR rewrites bun.lock, so each auto-merge
+    # makes Dependabot rebase the other open PRs and rerun their CI. A weekly
+    # check with few groups keeps that to a handful of runs. To pull an update
+    # sooner (a UI patch, say), use "Check for updates" on the repository's
+    # Dependabot page.
     schedule:
-      interval: "daily"
-    # Before 1.0, UI minor releases may break callers. Adopt them explicitly;
-    # prerelease updates are also reviewed manually.
+      interval: "weekly"
+      day: "monday"
+    # Every ignore rule is a pin: register it in .github/dependency-pins.yml
+    # with its reason, when it can go and how to lift it (CI checks this, and
+    # a weekly workflow opens an issue once it can be lifted).
     ignore:
+      # Pin cosborn2-ui-pre-1.0: before 1.0, UI minors may break callers.
       - dependency-name: "@cosborn2/ui"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-    # Families that must move together get their own groups, and the catch-all
-    # comes last. A breaking release then holds back only its own family instead
-    # of every pending update.
+      # Pin opentelemetry-2x: the 2.x line (api 1.9.x, 2.x, 0.2xx) until
+      # @vercel/otel supports OTel 3; migrate the family in one PR.
+      - dependency-name: "@opentelemetry/api"
+        versions: [">=1.10.0"]
+      - dependency-name: "@opentelemetry/*"
+        versions: [">=3.0.0", ">=0.300.0 <1.0.0"]
+    # Three groups, so a week's updates arrive as about three PRs. A package
+    # joins the first group it matches, so order matters. Majors outside
+    # opentelemetry match no group and each get their own PR.
     groups:
-      nextjs:
-        patterns: ["next", "@next/*"]
-        update-types: ["minor", "patch"]
-      next-lint:
-        # eslint-config-next sets the react-hooks plugin floor, and new plugin
-        # releases can fail lint on existing code. Kept apart from `next` so a
-        # lint migration never holds back framework or security patches.
-        patterns: ["eslint-config-next", "eslint-plugin-react-hooks"]
-        update-types: ["minor", "patch"]
-      react:
-        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
-        update-types: ["minor", "patch"]
       opentelemetry:
         # The 0.x packages release in lockstep with the stable ones, so every
-        # update type, majors included, lands in one PR.
+        # update type lands in one PR (the 3.x line is ignored above).
         patterns: ["@opentelemetry/*", "@vercel/otel"]
-      better-auth:
-        patterns: ["better-auth", "@better-auth/*"]
-        update-types: ["minor", "patch"]
-      drizzle:
-        patterns: ["drizzle-orm", "drizzle-kit"]
-        update-types: ["minor", "patch"]
-      react-email:
-        patterns: ["react-email", "@react-email/*"]
-        update-types: ["minor", "patch"]
-      tailwind:
-        patterns: ["tailwindcss", "@tailwindcss/*"]
-        update-types: ["minor", "patch"]
-      lint-and-types:
-        # Tooling that only affects lint and typecheck, kept apart so it never
-        # holds back runtime fixes.
+      tooling:
+        # Packages that only affect lint and typecheck, kept apart so a lint
+        # migration never holds back runtime fixes. eslint-config-next sets
+        # the react-hooks plugin floor, and new plugin releases can fail lint
+        # on existing code. React's own types move with React in `runtime`.
         patterns:
           - "eslint"
           - "eslint-*"
@@ -52,41 +44,32 @@ updates:
           - "typescript-eslint"
           - "@typescript-eslint/*"
           - "@types/*"
-        update-types: ["minor", "patch"]
-      minor-and-patch:
-        # When a family's own group can't open a PR, Dependabot offers its
-        # packages to the next matching group, which would split a family such
-        # as OpenTelemetry 3.0 into broken single-package bumps. The catch-all
-        # therefore excludes every pattern above; keep the two lists in sync.
-        # @cosborn2/ui stays out to keep UI version metadata complete for the
-        # stable-patch auto-merge guard.
         exclude-patterns:
-          - "@cosborn2/ui"
-          - "next"
-          - "@next/*"
-          - "eslint-config-next"
-          - "eslint-plugin-react-hooks"
-          - "react"
-          - "react-dom"
           - "@types/react"
           - "@types/react-dom"
+        update-types: ["minor", "patch"]
+      runtime:
+        # Everything else: next, react, better-auth, drizzle, tailwind and the
+        # rest. When a group can't open a PR, Dependabot offers its packages
+        # to the next matching group, which would split a family such as
+        # OpenTelemetry into broken single-package bumps. This catch-all
+        # therefore excludes every package the groups above take; keep the
+        # lists in sync. The @types entries name each one `tooling` takes,
+        # because React's types belong here. @cosborn2/ui stays out to keep UI
+        # version metadata complete for the stable-patch auto-merge guard.
+        exclude-patterns:
+          - "@cosborn2/ui"
           - "@opentelemetry/*"
           - "@vercel/otel"
-          - "better-auth"
-          - "@better-auth/*"
-          - "drizzle-orm"
-          - "drizzle-kit"
-          - "react-email"
-          - "@react-email/*"
-          - "tailwindcss"
-          - "@tailwindcss/*"
           - "eslint"
           - "eslint-*"
           - "@eslint/*"
           - "typescript"
           - "typescript-eslint"
           - "@typescript-eslint/*"
-          - "@types/*"
+          - "@types/bun"
+          - "@types/node"
+          - "@types/pg"
         update-types:
           - "minor"
           - "patch"
@@ -99,17 +82,17 @@ updates:
       exclude:
         - "@cosborn2/ui"
   - package-ecosystem: "docker"
+    # Every app's Dockerfile. Dependabot reads only the directories listed
+    # here, so a glob keeps a new app's image from staying on an old base.
     directories:
-      - "/apps/api"
-      - "/apps/cron"
-      - "/apps/migrate"
-      - "/apps/web"
-      - "/apps/ws"
+      - "/apps/*"
       # template-only
       - "/infra/proxy"
       # /template-only
+    # Weekly, like the package updates above.
     schedule:
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
     groups:
       docker-images:
         patterns:

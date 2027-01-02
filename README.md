@@ -406,6 +406,14 @@ The PAT is used for both the approval and the merge: `github-actions[bot]` appro
 
 Fresh releases wait before they reach the app. The root `bunfig.toml` stops Bun from resolving any package version published in the last three days (`minimumReleaseAge`; installs from `bun.lock` are unaffected), and Dependabot's `cooldown` holds updates for four days, so its PRs always clear that gate. `@cosborn2/ui` is exempt from both. To take an urgent fix sooner, run `bun update <package> --minimum-release-age 0`.
 
+Dependabot checks weekly, on Mondays, and groups updates (OpenTelemetry, lint and type tooling, everything else), so a week arrives as about three PRs. To pull one sooner, use **Check for updates** on the repository's Dependabot page.
+
+### Dependency Pins
+
+Every hold that keeps a dependency off a newer version (a Dependabot `ignore` rule or a root `package.json` override) has an entry in `.github/dependency-pins.yml` with its reason, a condition for lifting it, and the steps. CI fails on a hold without one (`bun scripts/dependency-pins.ts check`), and the weekly `Dependency Pins` workflow opens an issue once a pin can go. `bun scripts/dependency-pins.ts ready` shows where each one stands.
+
+CI also fails when an installed package gets a peer outside the range it declares (`bun scripts/check-peer-deps.ts`): Bun links it anyway, so upgrade a package and its peers together.
+
 ## Local Troubleshooting
 
 If `bun run db:migrate` fails with:
