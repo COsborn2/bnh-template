@@ -1,34 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PendingLink, useNavigate } from "@/components/navigation-progress";
+import { useNavigate } from "@/components/navigation-progress";
 import { authClient, useSession } from "@/lib/auth-client";
-import { api } from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/pagination";
-import { DataTable } from "@/components/ui/data-table";
-import { ActionsMenu } from "@/components/ui/actions-menu";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Pagination } from "@/components/ui/pagination";
-import { Tag } from "@/components/ui/tag";
 import { toast } from "@/components/ui/toaster";
-
-/** Row shape of GET /api/admin/users; dates are ISO strings. */
-interface AdminUser {
-  id: string;
-  name: string | null;
-  email: string;
-  emailVerified: boolean;
-  username: string | null;
-  role: string;
-  banned: boolean;
-  banReason: string | null;
-  banExpires: string | null;
-  createdAt: string;
-}
+import { keepPageInRange, useAdminQuery, useDebounced } from "../use-admin-query";
+import { UsersTable, type AdminUser } from "./users-table";
 
 interface AdminUsersResponse {
   users: AdminUser[];
@@ -42,8 +25,6 @@ export default function AdminUsersPage() {
   const navigate = useNavigate();
   const { data: session } = useSession();
 
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -52,81 +33,16 @@ export default function AdminUsersPage() {
   const [banTarget, setBanTarget] = useState<AdminUser | null>(null);
   const [banReason, setBanReason] = useState("");
   const [banDuration, setBanDuration] = useState<string>("");
+  const debouncedSearch = useDebounced(search, 300, () => setPage(0));
 
-  // Debounced search value
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (searchTimerRef.current) {
-      clearTimeout(searchTimerRef.current);
-    }
-    searchTimerRef.current = setTimeout(() => {
-      setDebouncedSearch(search);
-      setPage(0);
-    }, 300);
-    return () => {
-      if (searchTimerRef.current) {
-        clearTimeout(searchTimerRef.current);
-      }
-    };
-  }, [search]);
-
-  // Responses can arrive out of order while typing (each debounced keystroke
-  // and filter change is its own request); only the latest one may land.
-  const requestRef = useRef(0);
-  // Bumped by actions (ban/unban) to refetch the current page.
-  const [refreshTick, setRefreshTick] = useState(0);
-  // Loading is derived rather than set inside the fetch effect: the rows on
-  // screen belong to `loadedKey`, so any change to the query (or a refresh)
-  // shows the loading state until the matching response lands.
-  const queryKey = [
-    page,
-    debouncedSearch,
-    roleFilter,
-    statusFilter,
-    verifiedFilter,
-    refreshTick,
-  ].join("|");
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const loading = loadedKey !== queryKey;
-
-  useEffect(() => {
-    const requestId = ++requestRef.current;
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE),
-      offset: String(page * PAGE_SIZE),
-    });
-    if (debouncedSearch) params.set("search", debouncedSearch);
-    if (roleFilter !== "all") params.set("role", roleFilter);
-    if (statusFilter !== "all") params.set("status", statusFilter);
-    if (verifiedFilter !== "all") params.set("verified", verifiedFilter);
-
-    api<AdminUsersResponse>(`/admin/users?${params}`)
-      .then((data) => {
-        if (requestId !== requestRef.current) return;
-        setUsers(data.users);
-        setTotal(data.total);
-        setLoadedKey(queryKey);
-      })
-      .catch((err: unknown) => {
-        if (requestId !== requestRef.current) return;
-        toast(
-          err instanceof Error ? err.message : "Failed to fetch users",
-          "error",
-        );
-        setLoadedKey(queryKey);
-      });
-  }, [
-    page,
-    debouncedSearch,
-    roleFilter,
-    statusFilter,
-    verifiedFilter,
-    queryKey,
-  ]);
-
-  const refreshUsers = () => setRefreshTick((tick) => tick + 1);
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) });
+  if (debouncedSearch) params.set("search", debouncedSearch);
+  if (roleFilter !== "all") params.set("role", roleFilter);
+  if (statusFilter !== "all") params.set("status", statusFilter);
+  if (verifiedFilter !== "all") params.set("verified", verifiedFilter);
+  const list = useAdminQuery<AdminUsersResponse>(`/admin/users?${params}`, "Failed to load users");
+  // A ban or unban with a status picked can empty the last page.
+  keepPageInRange(list, page, setPage);
 
   // Rows navigate to the detail page via router.push from the actions menu,
   // which Next never prefetches (only <Link> targets are): warm the route on
@@ -155,7 +71,7 @@ export default function AdminUsersPage() {
         return;
       }
       toast("User unbanned", "success");
-      refreshUsers();
+      list.reload();
     } catch (err: unknown) {
       toast(
         err instanceof Error ? err.message : "Failed to unban user",
@@ -183,121 +99,11 @@ export default function AdminUsersPage() {
       }
       toast(`${banTarget.name ?? "User"} banned`, "success");
       closeBanDialog();
-      refreshUsers();
+      list.reload();
     } catch (err: unknown) {
       toast(err instanceof Error ? err.message : "Failed to ban user", "error");
     }
   }
-
-  const currentUserId = session?.user?.id;
-
-  const columns = [
-    {
-      key: "name",
-      header: "Name",
-      render: (user: AdminUser) => (
-        <PendingLink
-          href={`/admin/users/${user.id}`}
-          className="link-underline"
-        >
-          {user.name ?? "Unnamed User"}
-        </PendingLink>
-      ),
-    },
-    {
-      key: "email",
-      header: "Email",
-      render: (user: AdminUser) => (
-        <span>
-          {user.email}
-          {user.emailVerified ? (
-            <Tag tone="green" className="ml-2">
-              verified
-            </Tag>
-          ) : (
-            <Tag className="ml-2">
-              unverified
-            </Tag>
-          )}
-        </span>
-      ),
-    },
-    {
-      key: "username",
-      header: "Username",
-      render: (user: AdminUser) =>
-        user.username ? (
-          <span>@{user.username}</span>
-        ) : (
-          <span className="text-text-muted">&mdash;</span>
-        ),
-    },
-    {
-      key: "role",
-      header: "Role",
-      render: (user: AdminUser) => {
-        const role = user.role ?? "user";
-        return <span>{role.charAt(0).toUpperCase() + role.slice(1)}</span>;
-      },
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (user: AdminUser) =>
-        user.banned ? (
-          <Tag tone="red">Banned</Tag>
-        ) : (
-          <Tag tone="green">Active</Tag>
-        ),
-    },
-    {
-      key: "created",
-      header: "Created",
-      render: (user: AdminUser) =>
-        new Date(user.createdAt).toLocaleDateString(),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (user: AdminUser) => {
-        const isSelf = user.id === currentUserId;
-
-        const items = [
-          {
-            label: "View details",
-            onClick: () => navigate(`/admin/users/${user.id}`),
-          },
-          ...(user.banned
-            ? [
-                {
-                  label: "Unban user",
-                  onClick: () => handleUnban(user.id),
-                  disabled: isSelf,
-                },
-              ]
-            : [
-                {
-                  label: "Ban user",
-                  onClick: () => {
-                    setBanTarget(user);
-                    setBanReason("");
-                    setBanDuration("");
-                  },
-                  variant: "danger" as const,
-                  disabled: isSelf,
-                },
-              ]),
-        ];
-
-        return (
-          <ActionsMenu
-            ariaLabel={`Actions for ${user.name || user.email}`}
-            items={items}
-          />
-        );
-      },
-    },
-  ];
 
   return (
     <div className="space-y-6">
@@ -356,20 +162,23 @@ export default function AdminUsersPage() {
         </Select>
       </div>
 
-      {/* Table */}
-      <DataTable
-        columns={columns}
-        data={users}
-        getRowKey={(user) => user.id}
-        loading={loading}
-        onRowIntent={handleRowIntent}
-      />
-
-      <Pagination
+      <UsersTable
+        users={list.data?.users ?? []}
+        total={list.data?.total ?? 0}
+        loading={list.loading}
+        failed={list.failed}
+        onRetry={list.reload}
         page={page}
-        total={total}
-        itemLabel="user"
         onPageChange={setPage}
+        currentUserId={session?.user?.id}
+        onRowIntent={handleRowIntent}
+        onView={(user) => navigate(`/admin/users/${user.id}`)}
+        onBan={(user) => {
+          setBanTarget(user);
+          setBanReason("");
+          setBanDuration("");
+        }}
+        onUnban={(user) => handleUnban(user.id)}
       />
 
       {/* Ban dialog */}

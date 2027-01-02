@@ -41,7 +41,11 @@ export const useThemeStore = create<ThemeState>((set) => ({
   resolved: "dark",
   _hydrated: false,
   setPreference: (pref) => {
-    localStorage.setItem(STORAGE_KEY, pref);
+    try {
+      localStorage.setItem(STORAGE_KEY, pref);
+    } catch {
+      // Storage can be blocked: the theme still applies in this tab.
+    }
     const resolved = resolveTheme(pref);
     set({ preference: pref, resolved });
   },

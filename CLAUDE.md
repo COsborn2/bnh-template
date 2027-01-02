@@ -101,7 +101,10 @@ by environment variables.
   adapter for on/off settings (never a hand-rolled toggle); a field they can't
   express (a textarea, an input wrapped with an icon or chips) takes `app-field` on
   the element that draws its border so it focuses like `Input`, with no inline
-  box-shadow, transform or transition. `font-display` headings are bold and uppercase
+  box-shadow, transform or transition. Field text is at least 16px on touch screens
+  (`pointer-coarse:text-[16px]` beside a smaller size; the shared fields do this
+  themselves): iOS Safari zooms the page into a focused field under 16px. Never turn
+  zoom off in the viewport instead. `font-display` headings are bold and uppercase
   without extra classes.
   In markup and inline styles use ink rules (`border border-ink`, `2px solid
   var(--app-ink)`), hard `var(--app-shadow-*)` shadows (never blur or soft drop
