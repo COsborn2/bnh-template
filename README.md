@@ -150,7 +150,7 @@ bun run db:migrate
 bun run dev
 ```
 
-`next dev` writes `apps/web/AGENTS.md` and `apps/web/CLAUDE.md` (Next 16's agent rules) and both `next dev` and `next build` rewrite `apps/web/next-env.d.ts`. All three are committed so the tree stays clean; re-commit them when a Next upgrade changes their content. `next build` also downloads the Space Grotesk and Space Mono fonts from Google at build time (`next/font/google`) and self-hosts them, so an offline build fails at that step.
+`next dev` writes `apps/web/AGENTS.md` (Next's agent rules and upgrade reminders; `apps/web/CLAUDE.md` only imports it) and both `next dev` and `next build` rewrite `apps/web/next-env.d.ts`. All three are committed so the tree stays clean; re-commit them when a Next upgrade changes their content. `next build` also downloads the Space Grotesk and Space Mono fonts from Google at build time (`next/font/google`) and self-hosts them, so an offline build fails at that step.
 
 Local dev URLs:
 
@@ -164,7 +164,7 @@ Local dev URLs:
 The included `docker-compose.yml` starts:
 
 - PostgreSQL 18 on `localhost:5433`
-- Redis 7 on `localhost:6379`
+- Redis 8 on `localhost:6379`
 - Jaeger (optional trace viewer) with its UI on `localhost:16686` — start it only when you want local traces
 
 Useful commands:
@@ -252,7 +252,7 @@ bun run --filter=@app/ws dev
 ### Testing notes
 
 - `bun test` inside a workspace runs that workspace alone. Web component tests are colocated `*.test.tsx` files that render with `renderToString` from `react-dom/server` (no DOM); `apps/web/src/test/` holds the shared helpers (`fetch-mock.ts`, `router-stub.tsx`).
-- bun's `mock.module` registrations are process-global across every test file in a run (for example `apps/api/src/lib/rate-limits.test.ts` stubs `./redis.js`). A suite that must load the real module imports it as `./module.js?real` and casts to `typeof import("./module.js")` — see `apps/api/src/types/query-specifier-imports.d.ts`.
+- bun's `mock.module` registrations last until the end of the test file that makes them (for example `apps/api/src/lib/rate-limits.test.ts` stubs `./redis.js`); ones a preload makes apply to every file. Before Bun 1.5 they leaked into every later file in the run. A suite that must load the real module beside its mock imports it as `./module.js?real` and casts to `typeof import("./module.js")` — see `apps/api/src/types/query-specifier-imports.d.ts`.
 - The API suites (`apps/api/src/__tests__`) hit the real database and Redis; `bun run test:integration` is the zero-setup way to run them locally. They never need outbound network: `apps/api/src/test-preload.ts` installs `src/__tests__/network-fakes.ts`, which fakes the DNS MX lookup, the Have I Been Pwned range API and Turnstile's siteverify. Fake a new third-party integration there.
 - Every workspace's tests preload a network guard (`packages/test-support`, wired up in each `bunfig.toml`): a test that reaches for anything but this machine, over `fetch`, a socket or DNS, fails, even when the code under test swallows the error. `fakeHttpHost` and `fakeDnsHost` from `@app/test-support/network-guard` answer for a host instead. A new workspace with tests needs the same `bunfig.toml`.
 
@@ -334,7 +334,7 @@ email that couldn't be sent is logged without its link or recipient.
 | Database schema | `packages/db/src/schema.ts` |
 | Scheduled cleanup job and retention windows | `apps/cron/src/` |
 | Email templates | `packages/email/` (shared `emailStyles`/`emailColors` tokens live in `templates/layout.tsx`) |
-| Icons in server components | `apps/web/src/components/ui/fa-icon.tsx` — use `FaIcon` in server components and root-layout chrome; `FontAwesomeIcon` only inside `"use client"` modules (ESLint enforces this) |
+| Icons | Named imports from `lucide-react`, in server and client components alike (ESLint refuses Font Awesome) |
 | List endpoints | `apps/api/src/lib/pagination.ts` (`readPagination`, `readEnumParam`) on the API and `apps/web/src/components/ui/pagination.tsx` + `apps/web/src/lib/pagination.ts` (`PAGE_SIZE`) on the web |
 | Shared protocol types | `packages/shared/` |
 | Proxy behavior | `infra/proxy/Caddyfile` in the template repo — the proxy is generic and env-driven, so scaffolded apps run its published image (`ghcr.io/cosborn2/bnh-template/proxy:latest`) rather than carrying the source |
@@ -405,17 +405,20 @@ If you want anonymous `docker pull` access, make each package public in GitHub a
 
 ### Dependabot Auto-Merge
 
-The Dependabot workflow approves and enables auto-merge for minor and patch dependency updates after verifying that the PR only contains Dependabot commits and package manifest or lockfile changes.
+The Dependabot workflow approves and enables auto-merge for minor and patch updates, and for base images whose tag stays the same while its digest moves, after verifying that the PR only contains Dependabot commits and changes to package manifests, the lockfile or Dockerfiles. It decides per dependency, so one major holds its whole PR for review.
 
 For this to work safely:
 
-1. Enable repository auto-merge.
-2. Protect `main` with required CI status checks (include the `Docker Images` aggregate check — it is sufficient on its own because it fails whenever lint, build, test, or any affected image build fails, so a broken Dependabot PR can never satisfy the required checks).
-3. Add a repository Actions secret named `DEPENDABOT_AUTOMERGE_PAT` using a classic PAT with `repo` scope from the automation account that should appear as the approval and merge actor.
+1. Turn on **Allow auto-merge** under `Settings -> General -> Pull Requests`.
+2. Protect `main` with required CI status checks (include the `Docker Images` aggregate check — it is sufficient on its own because it fails whenever lint, build, test, or any affected image build fails, so a broken Dependabot PR can never satisfy the required checks). If you require approvals, also turn on **Dismiss stale pull request approvals when new commits are pushed**.
+3. Leave **Require branches to be up to date before merging** off. Dependabot doesn't reliably rebase a PR that has only fallen behind `main` (one image update merging leaves the package PRs behind, for example), so an approved PR can wait for the next weekly run. CI on `main` still tests every merge before it deploys.
+4. Add a **Dependabot** secret (`Settings -> Secrets and variables -> Dependabot`, not Actions) named `DEPENDABOT_AUTOMERGE_PAT` using a classic PAT with `repo` scope from the automation account that should appear as the approval and merge actor.
 
-The PAT is used for both the approval and the merge: `github-actions[bot]` approvals fail when **Allow GitHub Actions to create and approve pull requests** is disabled (the recommended hardened setting) and may not satisfy branch-protection review requirements. Using the PAT for the merge also means the resulting merge triggers the normal `push` CI and deploy workflow. If the PAT belongs to your personal account, the approval and auto-merge will be attributed to you; use a machine user PAT if you want a bot identity instead.
+The workflow runs on `pull_request`, where a run Dependabot starts reads only Dependabot secrets: an Actions secret of the same name is empty there. (`pull_request_target` would read Actions secrets, but GitHub blocks that event by default in public repositories.) The PAT is used for both the approval and the merge: `github-actions[bot]` approvals fail when **Allow GitHub Actions to create and approve pull requests** is disabled (the recommended hardened setting) and may not satisfy branch-protection review requirements. Using the PAT for the merge also means the resulting merge triggers the normal `push` CI and deploy workflow. If the PAT belongs to your personal account, the approval and auto-merge will be attributed to you; use a machine user PAT if you want a bot identity instead.
 
 Fresh releases wait before they reach the app. The root `bunfig.toml` stops Bun from resolving any package version published in the last three days (`minimumReleaseAge`; installs from `bun.lock` are unaffected), and Dependabot's `cooldown` holds updates for four days, so its PRs always clear that gate. `@cosborn2/ui` is exempt from both. To take an urgent fix sooner, run `bun update <package> --minimum-release-age 0`.
+
+Dependabot doesn't update `.bun-version`, `packageManager` in the root `package.json`, the action versions in `.github/workflows`, or the images in `docker-compose.yml` and `scripts/integration-test.sh`. When it moves the `oven/bun` images to a new version, move the first two to match.
 
 Dependabot checks weekly, on Mondays, and groups updates (OpenTelemetry, lint and type tooling, everything else), so a week arrives as about three PRs. To pull one sooner, use **Check for updates** on the repository's Dependabot page.
 

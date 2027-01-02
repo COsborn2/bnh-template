@@ -390,11 +390,11 @@ Set these in `Settings -> Secrets and variables -> Actions -> Variables`:
 | `NEXT_PUBLIC_APP_NAME` | Optional but recommended | Baked into the `web` image at build time. Falls back to `MyApp`. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Required for production auth | Baked into the `web` image at build time. Falls back to the non-functional placeholder `test` — auth forms in the deployed web image will not work until this variable is set and the image is rebuilt. |
 | `NEXT_PUBLIC_APP_URL` | Optional but recommended | The public proxy origin (same value as `BETTER_AUTH_URL`), baked into the `web` image at build time as `metadataBase`. Rebuild `web` via `Redeploy All Services` after changing it. |
-| `CI_RUNS_ON` | Optional | Runner label for every workflow job. Unset, jobs run on GitHub-hosted `ubuntu-latest`. Set it to a self-hosted runner's label to run CI there; delete it to switch back without a commit. Don't point a public repository at self-hosted runners: a fork's pull request would run its code on them. |
+| `CI_RUNS_ON` | Optional | Runner label for every workflow job. Unset, jobs run on GitHub-hosted `ubuntu-latest`. Set it to a self-hosted runner's label to run CI there; delete it to switch back without a commit. The workflows' actions need runner 2.327.1 or newer. Don't point a public repository at self-hosted runners: a fork's pull request would run its code on them. |
 
 ### `DEPENDABOT_AUTOMERGE_PAT` (optional)
 
-Only needed if you want Dependabot's minor/patch update PRs to approve and merge themselves once CI passes. Without it, Dependabot PRs simply wait for manual review (the auto-merge workflow's approve step fails red on Dependabot PRs, which you can ignore or fix by adding the secret later).
+Only needed if you want Dependabot's minor, patch and base-image digest updates to approve and merge themselves once CI passes. Without it, Dependabot PRs simply wait for manual review (the `automerge` check fails on them and says which secret is missing, which you can ignore or fix by adding the secret later).
 
 Why a PAT instead of the built-in `GITHUB_TOKEN`: approvals from `github-actions[bot]` fail under the hardened "Allow GitHub Actions to create and approve pull requests: off" setting, and a merge performed by `github-actions[bot]` never triggers the `push` workflow on `main` (GitHub's anti-recursion rule) — so the merged commit would never be built or deployed. The PAT gives both actions a real user identity.
 
@@ -403,15 +403,20 @@ To create and install it:
 1. Decide which account should appear as the approver and merger. Your own account works; a dedicated machine account keeps automation visually separate.
 2. From that account: GitHub `Settings -> Developer settings -> Personal access tokens -> Tokens (classic) -> Generate new token (classic)`.
 3. Name it (for example `myapp-dependabot-automerge`), pick an expiration you are comfortable renewing, and check the `repo` scope. Generate it and copy the value.
-4. In the repo: `Settings -> Secrets and variables -> Actions -> New repository secret`, name it `DEPENDABOT_AUTOMERGE_PAT`, and paste the token.
+4. In the repo: `Settings -> Secrets and variables -> Dependabot -> New repository secret`, name it `DEPENDABOT_AUTOMERGE_PAT`, and paste the token. It has to be a **Dependabot** secret: workflow runs that Dependabot starts can't read Actions secrets.
+5. Under `Settings -> General -> Pull Requests`, turn on **Allow auto-merge**. New repositories have it off.
 
-Unlike `RAILWAY_TOKEN`, this secret is deliberately **repository-level**: the auto-merge workflow runs on `pull_request_target` for Dependabot PRs and never passes through the `production` environment gate. The workflow itself limits the blast radius — it refuses PRs containing non-Dependabot commits or files beyond package manifests and lockfiles, and only minor/patch updates auto-merge.
+When the token expires, the `automerge` check fails on the next Dependabot PR. Replace the secret, then re-run the check.
+
+Unlike `RAILWAY_TOKEN`, this secret is deliberately **repository-level**: the auto-merge workflow never passes through the `production` environment gate. The workflow itself limits the blast radius — it runs only for Dependabot's own PRs, refuses ones containing non-Dependabot commits or files beyond package manifests, the lockfile and Dockerfiles, and merges only minor, patch and digest updates.
 
 No secret is needed for GHCR — the workflow pushes images with the built-in `GITHUB_TOKEN` (`packages: write`).
 
 ### Branch protection
 
 Require the `Docker Images` status check on `main`. It is a stable aggregate job that fails if lint, build, or test failed, if change detection failed, or if any affected per-service Docker build failed — so it is safe as the single required check. The per-service Docker jobs themselves are generated dynamically and cannot be listed as required checks.
+
+Leave **Require branches to be up to date before merging** off if you use Dependabot auto-merge. Dependabot doesn't reliably rebase a PR that has only fallen behind `main` (one image update merging leaves the package PRs behind, for example), so an approved PR can wait for the next weekly run. CI on `main` still tests every merge before it deploys.
 
 ## Step 9: Run the Initial Migration
 
