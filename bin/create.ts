@@ -68,8 +68,9 @@ const EXCLUDE_ANYWHERE_DIRS = new Set([
   ".next",
   "dist",
 ]);
-// SECURITY.md tells people where to report problems in the template itself.
-const EXCLUDE_FILES = new Set([".env.local", "SECURITY.md"]);
+// SECURITY.md tells people where to report problems in the template itself, and
+// LICENSE is the template's: an app's owner picks their own.
+const EXCLUDE_FILES = new Set([".env.local", "SECURITY.md", "LICENSE"]);
 
 export async function copyTemplate(templateDir: string, dest: string) {
   await cp(templateDir, dest, {

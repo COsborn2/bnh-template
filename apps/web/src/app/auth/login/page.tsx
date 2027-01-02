@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { LoginForm } from "@/components/auth/login-form";
 import { getSignInOptions } from "@/lib/sign-in-options";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 /**
  * Sign in. A new address's verification link lands here (the API's

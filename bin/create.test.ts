@@ -56,7 +56,7 @@ test("a generated project keeps the published UI dependency and replaces its own
   expect(lockfile).not.toContain("@app/");
   expect(lockfile).toContain('"@sample-app/web"');
   expect(lockfile).toMatch(/"workspaces": \{\s*"": \{\s*"name": "sample-app"/);
-  for (const excluded of ["node_modules", ".git", "bin", "infra"]) {
+  for (const excluded of ["node_modules", ".git", "bin", "infra", "SECURITY.md", "LICENSE"]) {
     expect(existsSync(join(destination, excluded))).toBe(false);
   }
 });
@@ -77,6 +77,8 @@ test("a generated project carries none of the template's own CI, proxy build, or
     expect(firstMatch(source, /scaffold|infra\/|bin\/create|paths-filter|proxy image/)).toBeUndefined();
   }
   const ci = await readWorkflow(destination, "ci.yml");
+  // Nor its licence: the image label comes from the one GitHub finds in the repo.
+  expect(JSON.stringify(ci)).not.toContain("image.licenses");
   expect(Object.keys(ci.jobs)).not.toContain("scaffold");
   expect(ci.jobs["docker-images"].needs).toEqual(["changes", "lint", "build", "test", "docker"]);
 
@@ -86,7 +88,7 @@ test("a generated project carries none of the template's own CI, proxy build, or
   expect(readme.startsWith("# SampleApp\n")).toBe(true);
   expect(readme).toContain("bun install\n");
   expect(readme).toContain("cp .env.example .env\n");
-  expect(firstMatch(readme, /bun create|bun link|create-bnh|test:scaffold|^├── (bin|infra)\//m)).toBeUndefined();
+  expect(firstMatch(readme, /bun create|bun link|create-bnh|test:scaffold|LICENSE|^├── (bin|infra)\//m)).toBeUndefined();
 
   const deployment = await readFile(join(destination, "DEPLOYMENT.md"), "utf8");
   expect(deployment).toContain("## Step 0: Push Your App to GitHub\n\nSkip this step if the app already exists on GitHub.\n\n1. Create an **empty** GitHub repository");

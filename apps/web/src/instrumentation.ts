@@ -1,18 +1,18 @@
 import { registerOTel, OTLPHttpProtoTraceExporter, type Configuration } from "@vercel/otel";
-import { RedactUrlTokensSpanProcessor } from "@/lib/trace-redact";
+import { RedactUrlsSpanProcessor } from "@/lib/trace-redact";
 
 const HONEYCOMB_TRACES_ENDPOINT = "https://api.honeycomb.io/v1/traces";
 
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME ?? "web";
 
 /**
- * What every registration shares: the tokens in emailed links redacted from
- * every span (Next's request span records the page URL), as the API does.
+ * What every registration shares: query strings and the tokens in emailed
+ * links cut from every span (Next's request span records the page URL).
  */
 function baseConfig(): Configuration {
   return {
     serviceName: SERVICE_NAME,
-    spanProcessors: [new RedactUrlTokensSpanProcessor(), "auto"],
+    spanProcessors: [new RedactUrlsSpanProcessor(), "auto"],
   };
 }
 

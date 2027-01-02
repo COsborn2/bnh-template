@@ -1,26 +1,33 @@
 import { describe, expect, test } from "bun:test";
 import type { Span } from "@opentelemetry/sdk-trace-base";
-import { RedactUrlTokensSpanProcessor, redactUrlTokens } from "./trace-redact";
+import { RedactUrlsSpanProcessor, redactUrls } from "./trace-redact";
 
-describe("redactUrlTokens", () => {
-  test("a link's token, as a parameter or in the reset link's path", () => {
-    expect(redactUrlTokens("/auth/reset-password?token=abc.c2ln")).toBe("/auth/reset-password?token=[redacted]");
-    expect(redactUrlTokens("/auth/reset-password?error=x&token=abc#top")).toBe(
-      "/auth/reset-password?error=x&token=[redacted]#top",
+describe("redactUrls", () => {
+  test("drops query strings and a reset link's token", () => {
+    expect(redactUrls("/auth/reset-password?token=abc.c2ln")).toBe("/auth/reset-password");
+    expect(redactUrls("/auth/verify-email?email=ana%40example.com")).toBe("/auth/verify-email");
+    expect(redactUrls("/admin/users?search=ana&page=2")).toBe("/admin/users");
+    expect(redactUrls("fetch GET http://api:3001/api/auth/reset-password/abc?callbackURL=%2F")).toBe(
+      "fetch GET http://api:3001/api/auth/reset-password/:token",
     );
-    expect(redactUrlTokens("fetch GET http://api:3001/api/auth/reset-password/abc?callbackURL=%2F")).toBe(
-      "fetch GET http://api:3001/api/auth/reset-password/[redacted]?callbackURL=%2F",
+  });
+
+  test("also when the link arrives with its ? or / encoded", () => {
+    expect(redactUrls("/auth/reset-password%3Ftoken=abc")).toBe("/auth/reset-password");
+    expect(redactUrls("/auth/verify-email%3femail=ana%40example.com")).toBe("/auth/verify-email");
+    expect(redactUrls("GET /api/auth/reset-password%2Fabc%3FcallbackURL=x")).toBe(
+      "GET /api/auth/reset-password%2F:token",
     );
   });
 
   test("leaves everything else alone", () => {
-    for (const url of ["/admin/users?q=ana&page=2", "/auth/reset-password", "/api/auth/get-session", "/docs?tokens=3"]) {
-      expect(redactUrlTokens(url)).toBe(url);
+    for (const value of ["/auth/reset-password", "/api/auth/get-session", "GET /admin/users/[id]", "/files/a%20b"]) {
+      expect(redactUrls(value)).toBe(value);
     }
   });
 });
 
-describe("RedactUrlTokensSpanProcessor", () => {
+describe("RedactUrlsSpanProcessor", () => {
   test("rewrites the span's attributes and name as it starts", () => {
     const attributes: Record<string, unknown> = {
       "http.method": "GET",
@@ -46,13 +53,13 @@ describe("RedactUrlTokensSpanProcessor", () => {
       },
     } as unknown as Span;
 
-    new RedactUrlTokensSpanProcessor().onStart(span);
+    new RedactUrlsSpanProcessor().onStart(span);
     expect(attributes).toEqual({
       "http.method": "GET",
-      "http.target": "/auth/reset-password?token=[redacted]",
-      "resource.name": "http://api:3001/api/auth/reset-password/[redacted]",
+      "http.target": "/auth/reset-password",
+      "resource.name": "http://api:3001/api/auth/reset-password/:token",
       "http.status_code": 200,
     });
-    expect(name).toBe("GET /auth/reset-password?token=[redacted]");
+    expect(name).toBe("GET /auth/reset-password");
   });
 });

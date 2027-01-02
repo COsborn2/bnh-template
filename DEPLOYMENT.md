@@ -45,11 +45,11 @@ The quickest way to set up Railway is the template: the [next section](#quick-st
 2. Railway: shared + per-service variables, healthchecks (Steps 5–7)
 3. GitHub: environments, tokens, variables, branch protection (Step 8)
 4. First deploy: `migrate`, then the long-running services (Steps 9–10)
-5. Verify everything, [make yourself an admin](#make-yourself-an-admin), then optionally wire up cron (Steps 11–12)
+5. Verify everything, [make yourself an admin](#make-yourself-an-admin), [set up backups](#database-backups), then optionally wire up cron (Steps 11–12)
 
 ## Quick Start: the Railway Template
 
-The [Railway template](https://railway.com/deploy/SHLeZJ) creates all eight services with their variables, secrets, health checks, private networking, cron schedule and public domain. It replaces Steps 1–7, 9, 10 and 12. Work through these in order:
+The [Railway template](https://railway.com/deploy/bun-nextjs-hono-starter) creates all eight services with their variables, secrets, health checks, private networking, cron schedule and public domain. It replaces Steps 1–7, 9, 10 and 12. Work through these in order:
 
 1. [Push your app to GitHub](#push-your-app-to-github)
 2. [Deploy the template](#deploy-the-template)
@@ -67,7 +67,7 @@ Follow Step 0 below. The first push publishes your app's images. Its `Deploy to 
 
 ### Deploy the template
 
-1. Open the [template](https://railway.com/deploy/SHLeZJ), set `APP_NAME` on `api` to your product's name, and deploy. Leave the blank fields blank for now: most of them need your app's address, which doesn't exist yet. The secrets are generated.
+1. Open the [template](https://railway.com/deploy/bun-nextjs-hono-starter), set `APP_NAME` on `api` to your product's name, and deploy. Leave the blank fields blank for now: most of them need your app's address, which doesn't exist yet. The secrets are generated.
 2. Open the `proxy` service and copy its domain from **Settings → Networking**, for example `myapp-production.up.railway.app`. The steps below call it `<your-domain>`.
 3. Open `https://<your-domain>`. The home page should load. It is the starter's own build on an empty database, so sign-in doesn't work yet. `migrate` and `cron` run a placeholder image that exits at once.
 
@@ -153,6 +153,8 @@ To run the query from your own computer instead, install the [Railway CLI](https
 ### Check it and add extras
 
 Go through [Step 11](#step-11-verify-the-deployment). Passkeys work without any setup. Every night at midnight UTC, `cron` deletes expired sessions and links, and accounts left unverified for 7 days.
+
+Before you have real users, [set up database backups](#database-backups). Don't assume there are any.
 
 These are optional:
 
@@ -675,6 +677,26 @@ Users can add passkeys under Settings → Passkeys and use "Sign in with a passk
 - **Passkeys need HTTPS** (browsers allow `http://localhost` for development).
 - Passkeys are an extra way in, not a replacement: an account needs a password or Google sign-in before it can add one, so removing the last passkey never locks anyone out.
 - Adding one takes a sign-in from the last day, and an admin impersonating a user can't add or remove theirs. A password reset ends every session but leaves passkeys in place.
+
+## Database Backups
+
+Don't assume your database is backed up: a project created from the template can start without any backups. What to do depends on your Railway plan.
+
+**On Pro or higher**, Railway backs up the `Postgres` volume itself:
+
+1. Open the `Postgres` service's **Backups** tab and make sure the daily and weekly schedules are on. Railway keeps a daily backup for 6 days, a weekly one for 27 and a monthly one for 89, and bills their storage.
+2. Take one by hand there before a migration that drops or rewrites data. Rolling back `api` doesn't undo a migration.
+3. Restore one before you need to, into a new service, so you know that it works. Restoring over the live database swaps in a copy of the volume as it was then, without anything written since.
+
+Those backups belong to the volume, so wiping the volume deletes them too.
+
+**On Hobby**, Railway has neither scheduled nor manual backups, so make your own with `pg_dump` and keep them outside Railway. Use the same major version as the database (18), or a newer one. With the [Railway CLI](https://docs.railway.com/cli), after `railway login` and `railway link`, this opens a tunnel to the database and prints the connection details to give `pg_dump`:
+
+```bash
+railway connect Postgres --tunnel-only
+```
+
+A copy outside Railway is worth having on any plan.
 
 ## Database Performance
 

@@ -47,7 +47,8 @@ export async function tracedFetch(
       kind: SpanKind.CLIENT,
       attributes: {
         [ATTR_HTTP_REQUEST_METHOD]: method,
-        [ATTR_URL_FULL]: url,
+        // Without its query, which can carry a credential (an API key, say).
+        [ATTR_URL_FULL]: url.split(/[?#]/, 1)[0],
         [ATTR_SERVER_ADDRESS]: host,
         ...options.attributes,
       },

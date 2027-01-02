@@ -20,7 +20,7 @@ export default function GlobalError({
           </p>
           <button
             onClick={reset}
-            className="rounded-[4px] border-2 border-black bg-[#ffdc58] px-4 py-2 text-sm font-bold shadow-[3px_3px_0_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
+            className="rounded-[4px] border-2 border-black bg-[#ffdc58] px-4 py-2 text-sm font-bold shadow-[3px_3px_0_#000] motion-safe:active:translate-x-[3px] motion-safe:active:translate-y-[3px] active:shadow-none"
           >
             Try again
           </button>

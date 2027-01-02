@@ -1,7 +1,10 @@
 import type { CSSProperties } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { House } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 /** The "404" itself: three tilted cards, one per digit. */
 const DIGITS = [

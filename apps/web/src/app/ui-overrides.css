@@ -212,6 +212,9 @@
     .bnh-switch-track::after {
       transition: none;
     }
+    .bnh-switch:is(:hover, :active) .bnh-switch-input:not(:disabled) + .bnh-switch-track {
+      transform: none;
+    }
   }
 
   .bnh-glass-popover {
@@ -389,8 +392,9 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .bnh-button:hover,
-    .bnh-button:active,
+    /* As specific as the rules that move them, or those would win. */
+    .bnh-button:is(.bnh-button--primary, .bnh-button--secondary, .bnh-button--danger):hover,
+    .bnh-button:is(.bnh-button--primary, .bnh-button--secondary, .bnh-button--danger):active,
     .bnh-input:focus,
     .bnh-select:focus {
       transform: none;
