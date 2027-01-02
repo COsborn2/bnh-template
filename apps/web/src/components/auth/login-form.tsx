@@ -10,9 +10,25 @@ import { useConsumedErrorParam } from "@/hooks/use-consumed-error-param";
 import { getTurnstileTokenResetValue } from "@/lib/turnstile";
 import { GoogleSignInButton } from "@/components/ui/google-sign-in-button";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { TurnstileSubmitButton } from "@/components/ui/turnstile-submit-button";
+import { AuthDivider } from "./auth-divider";
 
-export function LoginForm() {
+interface LoginFormProps {
+  /** Google sign-in is configured on the API; without it the button is hidden. */
+  google: boolean;
+  /**
+   * A new address's verification link landed here: it verified the address
+   * (verifying signs nobody in, so the password comes next), or it didn't
+   * work (expired, say).
+   */
+  verification?: "verified" | "failed";
+}
+
+/** No notice from the `?error=` param: the verification notice says it instead. */
+const NO_CALLBACK_ERROR = () => "";
+
+export function LoginForm({ google, verification }: LoginFormProps) {
   const router = useRouter();
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState("");
@@ -26,8 +42,12 @@ export function LoginForm() {
   // The API's onAPIError.errorURL lands OAuth callback failures here with
   // ?error=<code>. (Any authClient.linkSocial call must pass its own
   // errorCallbackURL — connected-accounts-section.tsx does — otherwise its
-  // failures land here too.)
-  const callbackError = useConsumedErrorParam(describeAuthCallbackError);
+  // failures land here too.) A verification link that didn't work brings
+  // one as well: the notice below says so instead, and the param stays, so
+  // a reload says it again rather than that the address is verified.
+  const callbackError = useConsumedErrorParam(
+    verification === "failed" ? NO_CALLBACK_ERROR : describeAuthCallbackError,
+  );
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -77,6 +97,17 @@ export function LoginForm() {
         <p className="mt-1 text-sm text-text-muted">Sign in to your account</p>
       </div>
 
+      {verification === "verified" && (
+        <Notice tone="success" role="status">
+          Your email is verified. Sign in.
+        </Notice>
+      )}
+      {verification === "failed" && (
+        <Notice tone="danger" role="alert">
+          That verification link didn&apos;t work (it may have expired). Sign in and we&apos;ll email you a new one.
+        </Notice>
+      )}
+
       <Input
         label="Email or username"
         type="text"
@@ -116,24 +147,20 @@ export function LoginForm() {
         Sign in
       </TurnstileSubmitButton>
 
-      <div className="relative my-1">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border" />
-        </div>
-        <div className="relative flex justify-center text-xs">
-          <span className="bg-bg-raised px-3 font-mono font-bold uppercase text-text-muted">or</span>
-        </div>
-      </div>
-
-      <GoogleSignInButton
-        text="Sign in with Google"
-        onClick={() => {
-          authClient.signIn.social({
-            provider: "google",
-            callbackURL: "/dashboard",
-          });
-        }}
-      />
+      {google && (
+        <>
+          <AuthDivider label="or" />
+          <GoogleSignInButton
+            text="Sign in with Google"
+            onClick={() => {
+              authClient.signIn.social({
+                provider: "google",
+                callbackURL: "/dashboard",
+              });
+            }}
+          />
+        </>
+      )}
 
       <p className="text-center text-sm text-text-muted">
         Don&apos;t have an account?{" "}

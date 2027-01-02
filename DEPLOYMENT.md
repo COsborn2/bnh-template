@@ -259,7 +259,7 @@ These should be set on each service’s own Variables tab.
 | `APP_NAME` | `${{ shared.APP_NAME }}` | Optional but recommended | Keeps API emails in sync with the web app name. |
 | `WS_API_SECRET` | `${{ shared.WS_API_SECRET }}` | Required | Must match the `ws` service. |
 | `TURNSTILE_SECRET_KEY` | `1x0000000000000000000000000000000AA` | Required | Use a real production key. There is no meaningful production fallback here. |
-| `RESEND_API_KEY` | `re_xxxxxxxxxxxxxxxxx` | Optional but recommended | Without it, emails are only logged to stdout. That is a graceful fallback, but it is not enough for a real deployment. |
+| `RESEND_API_KEY` | `re_xxxxxxxxxxxxxxxxx` | Optional but recommended | Without it, no email is sent, and each one is logged as not sent (never its link, which is a credential). New accounts can't verify their address, so a real deployment needs it. |
 | `EMAIL_FROM` | `MyApp <noreply@example.com>` | Optional but recommended | If omitted, it falls back to `onboarding@resend.dev`. Use a verified sender for real email delivery. |
 | `GOOGLE_CLIENT_ID` | `1234567890-abc.apps.googleusercontent.com` | Optional | Leave unset to disable Google OAuth. |
 | `GOOGLE_CLIENT_SECRET` | `GOCSPX-...` | Optional | Leave unset to disable Google OAuth. If you set one Google var, set both. |
@@ -586,7 +586,7 @@ Execution times there exclude the network. If they're small but requests are sti
 | Web requests to `/api/*` fail | `API_INTERNAL_URL` is missing or points to a public URL | Set it to the API private domain and redeploy `web` |
 | WebSocket connections fail in production | `proxy` is missing `WS_URL`, or direct web-service access is missing `WS_INTERNAL_URL` | Route browser traffic through same-origin `/ws` and set the server-side upstream URL for the service handling it |
 | WS auth fails, or `/api/ws/*` returns `503` | `WS_API_SECRET` does not match between `api` and `ws`, or is unset on `api` (the internal WS routes fail closed) | Use the same shared secret in both services |
-| Emails only appear in logs | `RESEND_API_KEY` is unset | Add a real Resend API key and redeploy `api` |
+| Emails never arrive and the API logs `RESEND_API_KEY isn't set` | `RESEND_API_KEY` is unset | Add a real Resend API key and redeploy `api` |
 | Turnstile never validates | Site key and secret key do not match environments | Set the production site key on `web` and the matching secret on `api` |
 | Latest changes do not appear after CI succeeds | The service was not affected by change detection, the `Deploy to Railway` job is waiting on the `production` environment approval, or Railway could not pull the GHCR image | Confirm the service appears in the CI run's affected list and deploy summary, approve the pending environment deployment, and make sure Railway can access `ghcr.io/<owner>/<repo>/<service>:sha-<commit>` |
 | CI deploy job fails resolving services | `RAILWAY_TOKEN` is missing from the `production` environment, is not a project token, or Railway service names do not match `web`/`api`/`ws`/`proxy`/`migrate`/`cron` | Store a Railway project token as the `production` environment secret and align service names |

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
+import { sessionState } from "@/lib/session-state";
 import type { SessionUser } from "@/lib/session-user";
 import { SettingsCard, SettingsCardHeader } from "@cosborn2/ui/settings";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -37,26 +38,25 @@ export function SettingsClient({
   section,
 }: SettingsClientProps) {
   const router = useRouter();
-  const { data: session, isPending } = useSession();
+  const session = useSession();
   // Shared by the password, connected-accounts and delete sections — all
   // need to know whether a credential account exists.
   const accounts = useAccounts(initialAccounts, sectionNeedsAccounts(section));
 
-  // If the session dies (or the user signs out) after the server render,
-  // bounce to login — same behaviour as the old client-only page.
+  // If the session ends (or the user signs out) after the server render,
+  // bounce to login. A failed session fetch keeps the server's user.
+  const signedOut = sessionState(session) === "signed-out";
   useEffect(() => {
-    if (!isPending && !session) {
-      router.replace("/auth/login");
-    }
-  }, [isPending, session, router]);
+    if (signedOut) router.replace("/auth/login");
+  }, [signedOut, router]);
 
   // Signed out after SSR: show the (CSS-delayed) pulse while the redirect
   // above lands rather than stale settings.
-  if (!isPending && !session) {
+  if (signedOut) {
     return <PageLoading />;
   }
 
-  const user: SessionUser = session?.user ?? initialUser;
+  const user: SessionUser = session.data?.user ?? initialUser;
 
   return (
     <div className="flex flex-col gap-4 animate-fade-up">

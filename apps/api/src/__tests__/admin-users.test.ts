@@ -157,6 +157,17 @@ describe("GET /api/admin/users", () => {
     expect(byEmail.users.map((u) => u.id).sort()).toEqual(expectedIds);
   });
 
+  test("search takes % and _ literally, not as wildcards", async () => {
+    // As wildcards these would match all three users' emails.
+    for (const search of [`filter_${stamp}`, `filter%${stamp}`, `${stamp}%`]) {
+      const body = await listAsAdmin(
+        `?search=${encodeURIComponent(search)}`,
+        adminCookie,
+      );
+      expect(body.total).toBe(0);
+    }
+  });
+
   test("composes role, status and verified filters with a matching total", async () => {
     const base = `?search=filter-${stamp}`;
 

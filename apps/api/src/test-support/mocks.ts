@@ -31,3 +31,26 @@ export function redisStub(overrides: Partial<RedisLib> = {}): RedisLib {
     ...overrides,
   } as RedisLib;
 }
+
+type EmailLib = typeof import("@app/email");
+
+/**
+ * Every export of @app/email as a mock that sends nothing. Typed against
+ * the real module, so a new sender fails the typecheck here until it's
+ * added, instead of failing whichever suite loads after a stale stub. Pass
+ * handles for the senders a suite asserts on:
+ *
+ *   mock.module("@app/email", () => emailStub({ sendVerificationEmail }));
+ */
+export function emailStub(overrides: Partial<EmailLib> = {}): EmailLib {
+  const sent = { id: "test", error: null };
+  const stub: EmailLib = {
+    sendVerificationEmail: mock(async () => sent),
+    sendPasswordResetEmail: mock(async () => sent),
+    sendPasswordChangedEmail: mock(async () => sent),
+    sendEmailChangedEmail: mock(async () => sent),
+    sendEmailChangeApprovalEmail: mock(async () => sent),
+    sendDeleteAccountVerificationEmail: mock(async () => sent),
+  };
+  return { ...stub, ...overrides };
+}

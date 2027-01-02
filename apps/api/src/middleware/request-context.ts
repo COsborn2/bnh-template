@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { defineMiddleware } from "hono/handler";
 import { logger, errorLogValue } from "../lib/logger.js";
+import { loggablePath } from "../lib/log-path.js";
 import { runWithRequestContext } from "../lib/request-context-store.js";
 
 export const requestContext = defineMiddleware<{
@@ -11,7 +12,7 @@ export const requestContext = defineMiddleware<{
     sanitizeRequestId(c.req.header("x-correlation-id")) ??
     randomUUID();
   const method = c.req.method;
-  const path = c.req.path;
+  const path = loggablePath(c.req.path);
   const startedAt = Date.now();
 
   c.set("requestId", requestId);

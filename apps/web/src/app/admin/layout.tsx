@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useSession } from "@/lib/auth-client";
+import { sessionState } from "@/lib/session-state";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const navItems = [
@@ -15,9 +17,10 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { data: session, isPending } = useSession();
+  const session = useSession();
+  const state = sessionState(session);
 
-  if (isPending) {
+  if (state === "loading") {
     return (
       <div className="flex min-h-screen flex-col md:flex-row">
         <div className="w-full border-b border-border bg-bg-raised p-4 md:w-60 md:border-r md:border-b-0">
@@ -35,10 +38,19 @@ export default function AdminLayout({
     );
   }
 
-  if (
-    !session ||
-    (session.user as Record<string, unknown>).role !== "admin"
-  ) {
+  if (state === "unknown") {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
+        <h1 className="font-display text-4xl text-text">Something went wrong</h1>
+        <p className="text-sm text-text-muted">We couldn&apos;t check your account just now.</p>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void session.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  if ((session.data?.user as Record<string, unknown> | undefined)?.role !== "admin") {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center">
         <h1 className="font-display text-4xl text-text">

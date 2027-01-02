@@ -7,6 +7,7 @@ import {
   type Attributes,
   type Span,
 } from "@opentelemetry/api";
+import { errorSummary, loggableError } from "./errors.js";
 
 const TRACER_NAME = "@app/otel";
 
@@ -47,13 +48,17 @@ export async function withSpan<T>(
   );
 }
 
+/**
+ * Marks the span failed with `err`, as a loggable error (errors.ts): never
+ * the raw error, whose message and stack can carry a failed query's
+ * parameter values.
+ */
 export function recordSpanError(span: Span, err: unknown): void {
+  const safe = loggableError(err);
+  const summary = errorSummary(safe);
   span.setAttribute("error", true);
-  span.recordException(err instanceof Error ? err : { message: String(err) });
-  span.setStatus({
-    code: SpanStatusCode.ERROR,
-    message: err instanceof Error ? err.message : String(err),
-  });
+  span.recordException({ name: safe.name, message: summary, stack: safe.stack });
+  span.setStatus({ code: SpanStatusCode.ERROR, message: summary });
 }
 
 /** Active trace/span ids for log correlation. Empty object when no span. */

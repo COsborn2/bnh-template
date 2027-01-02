@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import type { SignInOptions } from "@app/shared";
 import { auth } from "./lib/auth.js";
 import { wsRoutes } from "./routes/ws.js";
 import { accountRoutes } from "./routes/account.js";
 import { adminRoutes } from "./routes/admin.js";
 import { betterAuthCorsOrigin } from "./lib/config.js";
+import { googleCredentials } from "./lib/google.js";
 import { logger, errorLogValue } from "./lib/logger.js";
 import { traceHttp } from "./middleware/trace-http.js";
 import { requestContext } from "./middleware/request-context.js";
@@ -36,6 +38,12 @@ app.use(
 
 // Health check
 app.get("/health", (c) => c.json({ status: "ok" }));
+
+// Which optional ways to sign in are configured, so the web app shows only
+// buttons that work.
+app.get("/sign-in-options", (c) =>
+  c.json({ google: googleCredentials() !== null } satisfies SignInOptions),
+);
 
 // Example protected route: requireAuth resolves the better-auth session and
 // exposes it as c.var.auth, or responds 401 when unauthenticated. See

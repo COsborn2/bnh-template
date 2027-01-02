@@ -530,6 +530,11 @@ const server = Bun.serve<WsData>({
   },
 
   websocket: {
+    // Clients send small JSON frames (subscribe, unsubscribe, a chat line);
+    // Bun's default allows 16 MB, which would let one client hand everyone
+    // in a topic a huge message. A bigger frame closes the socket (1009).
+    maxPayloadLength: 16 * 1024,
+
     open(ws) {
       console.log(`[ws] connected: ${ws.data.userId}`);
     },

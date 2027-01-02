@@ -10,6 +10,7 @@ import { defineMiddleware } from "hono/handler";
 import { matchedRoutes, routePath } from "hono/route";
 import { findTargetHandler, isMiddleware } from "hono/utils/handler";
 import { getTracer, recordSpanError } from "@app/otel";
+import { loggablePath } from "../lib/log-path.js";
 
 /**
  * The route template that answered the request, for `http.route` and the span
@@ -50,7 +51,7 @@ export function traceHttp() {
     });
 
     const method = c.req.method;
-    const path = c.req.path;
+    const path = loggablePath(c.req.path);
 
     await context.with(parentCtx, async () => {
       const span = tracer.startSpan(

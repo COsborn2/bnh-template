@@ -6,6 +6,7 @@ import { HeaderShell } from "@cosborn2/ui/header-shell";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { PendingLink } from "@/components/navigation-progress";
 import { serverApiOrNull } from "@/lib/server-api";
+import { getSignInOptions } from "@/lib/sign-in-options";
 import { SettingsClient } from "./settings-client";
 import { sectionNeedsAccounts, settingsSection } from "./settings-user";
 import { toLinkedAccounts, type LinkedAccount } from "./_components/linked-accounts";
@@ -16,10 +17,12 @@ import "@cosborn2/ui/header-shell.css";
 
 export const metadata: Metadata = { title: "Account settings" };
 
-const sections: RailSection<SettingsNavigationItem>[] = [
+// "Connected accounts" is Google link/unlink, so it's there only when the API
+// has Google configured.
+const settingsSections = (google: boolean): RailSection<SettingsNavigationItem>[] => [
   { group: "Account", items: [
     { id: "profile", label: "Profile", href: "/settings", icon: <UserRound size={13} /> },
-    { id: "connections", label: "Connected accounts", href: "/settings?section=connections", icon: <Link2 size={13} /> },
+    ...(google ? [{ id: "connections", label: "Connected accounts", href: "/settings?section=connections", icon: <Link2 size={13} /> }] : []),
     { id: "password", label: "Password", href: "/settings?section=password", icon: <LockKeyhole size={13} /> },
   ] },
   { group: "Preferences", items: [
@@ -44,15 +47,18 @@ const getAvatar = () =>
 export default async function SettingsPage({ searchParams }: {
   searchParams: Promise<{ section?: string | string[] }>;
 }) {
-  const section = settingsSection((await searchParams).section);
+  const requested = settingsSection((await searchParams).section);
   // Only what the open section shows. Every section switch is a server
   // render (SettingsClient is keyed by section), so each fetches its own.
-  const [result, initialAccounts, initialAvatar] = await Promise.all([
+  const [result, { google }, initialAccounts, initialAvatar] = await Promise.all([
     serverApiOrNull<{ user: SessionUser } | null>("/auth/get-session"),
-    sectionNeedsAccounts(section) ? getLinkedAccounts() : null,
-    section === "profile" ? getAvatar() : null,
+    getSignInOptions(),
+    sectionNeedsAccounts(requested) ? getLinkedAccounts() : null,
+    requested === "profile" ? getAvatar() : null,
   ]);
   if (!result?.user) redirect("/auth/login");
+  // Without Google, ?section=connections is the profile.
+  const section = requested === "connections" && !google ? "profile" : requested;
 
   return (
     <SettingsLayout
@@ -69,7 +75,7 @@ export default async function SettingsPage({ searchParams }: {
           right={<ThemeToggle />}
         />
       }
-      navigation={<SettingsNavigation sections={sections} active={section} />}
+      navigation={<SettingsNavigation sections={settingsSections(google)} active={section} />}
     >
       <SettingsPageHeader eyebrow="Account" title="Settings" description="Manage your account and preferences." animate />
       <SettingsClient

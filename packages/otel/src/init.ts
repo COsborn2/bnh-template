@@ -18,6 +18,7 @@ import {
   ATTR_SERVICE_NAME,
   ATTR_SERVICE_VERSION,
 } from "@opentelemetry/semantic-conventions";
+import { redactedProcessors } from "./redact-spans.js";
 
 const HONEYCOMB_DEFAULT_ENDPOINT = "https://api.honeycomb.io";
 const DEFAULT_EXPORT_TIMEOUT_MS = 10_000;
@@ -215,7 +216,11 @@ export function startTelemetry(options: StartTelemetryOptions): void {
     return;
   }
 
-  const processors: SpanProcessor[] = [new BatchSpanProcessor(exporter)];
+  // Failed queries' parameter values come off every span before export,
+  // whoever recorded it (redact-spans.ts).
+  const processors: SpanProcessor[] = redactedProcessors(
+    new BatchSpanProcessor(exporter),
+  );
 
   provider = new NodeTracerProvider({
     resource: buildResource(options),

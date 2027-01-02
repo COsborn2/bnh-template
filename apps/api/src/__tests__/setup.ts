@@ -70,7 +70,8 @@ export const testAuth = betterAuth({
 
   emailVerification: {
     sendOnSignUp: false,
-    autoSignInAfterVerification: true,
+    // As lib/auth.ts: verifying an address signs no one in.
+    autoSignInAfterVerification: false,
     sendVerificationEmail: async () => {
       // no-op in tests
     },

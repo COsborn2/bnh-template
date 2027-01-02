@@ -32,6 +32,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@types/bun": "^1.4.5",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -46,6 +47,7 @@
         "drizzle-orm": "^0.45.4",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@types/bun": "^1.4.5",
         "typescript": "^6.0.3",
       },
@@ -59,6 +61,7 @@
         "postgres": "^4.1.1",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@types/bun": "^1.4.5",
         "drizzle-kit": "^0.31.11",
         "typescript": "^6.0.3",
@@ -90,6 +93,7 @@
         "zustand": "^5.1.0",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@tailwindcss/postcss": "^4.3.5",
         "@types/bun": "^1.4.5",
         "@types/node": "^26.6.11",
@@ -110,6 +114,7 @@
         "ioredis": "^6.1.0",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@types/bun": "^1.4.5",
         "typescript": "^6.0.3",
       },
@@ -123,6 +128,7 @@
         "pg": "^8.23.1",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@types/bun": "^1.4.5",
         "@types/pg": "^8.23.1",
         "pg-connection-string": "^2.14.1",
@@ -138,6 +144,7 @@
         "resend": "^6.41.0",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@react-email/ui": "6.11.17",
         "@types/bun": "^1.4.5",
         "@types/react": "^19.3.3",
@@ -164,6 +171,7 @@
         "@opentelemetry/semantic-conventions": "^1.45.0",
       },
       "devDependencies": {
+        "@app/test-support": "workspace:*",
         "@types/bun": "^1.4.5",
         "typescript": "^6.0.3",
       },
@@ -172,6 +180,15 @@
       "name": "@app/shared",
       "version": "0.0.1",
       "devDependencies": {
+        "@app/test-support": "workspace:*",
+        "typescript": "^6.0.3",
+      },
+    },
+    "packages/test-support": {
+      "name": "@app/test-support",
+      "version": "0.0.1",
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
         "typescript": "^6.0.3",
       },
     },
@@ -195,6 +212,8 @@
     "@app/otel": ["@app/otel@workspace:packages/otel"],
 
     "@app/shared": ["@app/shared@workspace:packages/shared"],
+
+    "@app/test-support": ["@app/test-support@workspace:packages/test-support"],
 
     "@app/web": ["@app/web@workspace:apps/web"],
 

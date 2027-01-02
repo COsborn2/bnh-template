@@ -6,10 +6,13 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./errors": "./src/errors.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@opentelemetry/api": "~1.9.1",
@@ -22,6 +25,7 @@
     "@opentelemetry/semantic-conventions": "^1.45.0"
   },
   "devDependencies": {
+    "@app/test-support": "workspace:*",
     "@types/bun": "^1.4.5",
     "typescript": "^6.0.3"
   }

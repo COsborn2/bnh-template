@@ -2,6 +2,7 @@ import { beforeEach, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SessionUser } from "@/lib/session-user";
 import { svgToDataUri } from "@/lib/svg-uri";
+import { mockAuthClient, mockNextNavigation } from "@/test/page-mocks";
 
 const exampleUser: SessionUser = { id: "user-1", name: "Ada", email: "ada@example.com", username: "ada", emailVerified: true };
 const passwordAccount = { id: "acc-1", providerId: "credential", accountId: "user-1", scopes: [], createdAt: "2026-01-01T00:00:00.000Z" };
@@ -9,14 +10,16 @@ const googleAccount = { id: "acc-2", providerId: "google", accountId: "g-1", sco
 const serverAvatar = { options: {}, svg: '<svg xmlns="http://www.w3.org/2000/svg" data-from="server"></svg>' };
 let user: SessionUser | null = exampleUser;
 let accounts: unknown[] = [passwordAccount];
+let google = true;
 let prefetchFails = false;
 const paths: string[] = [];
-beforeEach(() => { user = exampleUser; accounts = [passwordAccount]; prefetchFails = false; paths.length = 0; });
+beforeEach(() => { user = exampleUser; accounts = [passwordAccount]; google = true; prefetchFails = false; paths.length = 0; });
 
 mock.module("@/lib/server-api", () => ({
   serverApiOrNull: async (path: string) => {
     paths.push(path);
     if (path === "/auth/get-session") return user ? { user } : null;
+    if (path === "/sign-in-options") return { google };
     if (!user) return null;
     if (prefetchFails) throw new Error("API unavailable");
     if (path === "/auth/list-accounts") return accounts;
@@ -27,14 +30,8 @@ mock.module("@/lib/server-api", () => ({
 
 const render = async (section?: string) =>
   renderToStaticMarkup(await SettingsPage({ searchParams: Promise.resolve(section ? { section } : {}) }));
-mock.module("next/navigation", () => ({
-  useRouter: () => ({ replace() {}, push() {} }),
-  redirect: (path: string) => { throw new Error(`redirect:${path}`); },
-}));
-mock.module("@/lib/auth-client", () => ({
-  authClient: {},
-  useSession: () => ({ data: null, isPending: true }),
-}));
+mockNextNavigation("/settings");
+mockAuthClient();
 
 const { default: SettingsPage } = await import("./page");
 
@@ -79,11 +76,11 @@ test("each section prefetches only what it shows, alongside the session", async 
     await render(section);
     return [...paths].sort();
   };
-  expect(await fetched()).toEqual(["/account/avatar", "/auth/get-session"]);
+  expect(await fetched()).toEqual(["/account/avatar", "/auth/get-session", "/sign-in-options"]);
   for (const section of ["password", "connections", "delete"]) {
-    expect(await fetched(section)).toEqual(["/auth/get-session", "/auth/list-accounts"]);
+    expect(await fetched(section)).toEqual(["/auth/get-session", "/auth/list-accounts", "/sign-in-options"]);
   }
-  expect(await fetched("appearance")).toEqual(["/auth/get-session"]);
+  expect(await fetched("appearance")).toEqual(["/auth/get-session", "/sign-in-options"]);
 });
 
 test("the profile's avatar is on the first paint", async () => {
@@ -106,4 +103,12 @@ test("a failed prefetch still renders the section and leaves the fetch to the br
   expect(profile).not.toContain("data-from");
   expect(await render("password")).toContain("Change password");
   expect(await render("connections")).toContain("bnh-skeleton");
+});
+
+test("without Google on the API there's no Connected accounts: its address is the profile", async () => {
+  google = false;
+  const html = await render("connections");
+  expect(html).not.toContain("Connected accounts");
+  expect(html).toContain('href="/settings" aria-current="page"');
+  expect(html).toContain('value="Ada"');
 });

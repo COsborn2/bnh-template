@@ -1,0 +1,3 @@
+# Tests may only reach this machine: packages/test-support/src/network-guard.ts.
+[test]
+preload = ["@app/test-support/preload"]

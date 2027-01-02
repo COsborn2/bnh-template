@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { UserRound } from "lucide-react";
 import { authClient, useSession } from "@/lib/auth-client";
+import { sessionState } from "@/lib/session-state";
 import type { SessionUser } from "@/lib/session-user";
 import { Button } from "@/components/ui/button";
 import { PageLoading } from "@/components/ui/page-loading";
@@ -27,11 +28,11 @@ export function DashboardClient({
   initialAvatar = null,
 }: DashboardClientProps) {
   const router = useRouter();
-  const { data: session, isPending } = useSession();
+  const session = useSession();
   const storedAvatar = useAvatarStore((s) => s.avatar);
   const loadAvatar = useAvatarStore((s) => s.load);
   const primeAvatar = useAvatarStore((s) => s.prime);
-  const viewerId = session?.user.id;
+  const viewerId = session.data?.user.id;
   // The server's avatar belongs to initialUser: never show it for anyone else.
   const avatar =
     storedAvatar ??
@@ -47,13 +48,12 @@ export function DashboardClient({
     loadAvatar().catch(() => {});
   }, [loadAvatar, primeAvatar, initialAvatar, initialUser.id, viewerId]);
 
-  // If the session dies (or the user signs out) after the server render,
-  // bounce to login — same behaviour as the old client-only page.
+  // If the session ends (or the user signs out) after the server render,
+  // bounce to login. A failed session fetch keeps the server's user.
+  const signedOut = sessionState(session) === "signed-out";
   useEffect(() => {
-    if (!isPending && !session) {
-      router.replace("/auth/login");
-    }
-  }, [isPending, session, router]);
+    if (signedOut) router.replace("/auth/login");
+  }, [signedOut, router]);
 
   async function handleSignOut() {
     await authClient.signOut();
@@ -62,11 +62,11 @@ export function DashboardClient({
 
   // Signed out after SSR: show the (CSS-delayed) pulse while the redirect
   // above lands rather than a stale dashboard.
-  if (!isPending && !session) {
+  if (signedOut) {
     return <PageLoading />;
   }
 
-  const user: SessionUser = session?.user ?? initialUser;
+  const user: SessionUser = session.data?.user ?? initialUser;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-16">

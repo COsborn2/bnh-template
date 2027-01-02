@@ -4,7 +4,8 @@ Bun + Turborepo monorepo. `apps/web` = Next.js 16 App Router (port 3000, rewrite
 `/api/*` and `/ws`), `apps/api` = Hono REST + better-auth (port 3001), `apps/ws` = Bun
 WebSocket service (port 3002), `apps/migrate` = drizzle migration runner, `apps/cron` =
 scheduled cleanup, `packages/shared` = shared types, `packages/db` = drizzle schema +
-client, `packages/email` = React Email templates + sender, `packages/otel` = tracing. The
+client, `packages/email` = React Email templates + sender, `packages/otel` = tracing,
+`packages/test-support` = the network guard tests preload. The
 Caddy edge proxy is a published image (`ghcr.io/cosborn2/bnh-template/proxy`) configured
 by environment variables.
 
@@ -35,10 +36,14 @@ by environment variables.
   workspace). CI runs the root command, so all workspaces must typecheck.
 - Tests: `bun test` inside a workspace; root `bun run test` = `turbo test`. The API
   suites in `apps/api/src/__tests__` need a real Postgres + Redis (`DATABASE_URL`,
-  `REDIS_URL`); `bun run test:integration` provisions disposable dockerized ones. They
-  never use the network: `apps/api/src/__tests__/network-fakes.ts` (installed by the
-  test preload) fakes DNS MX lookups and Have I Been Pwned and fails any other
-  non-local request, so fake each new third-party call there. Web component tests are
+  `REDIS_URL`); `bun run test:integration` provisions disposable dockerized ones.
+  Tests never leave the machine: each workspace's `bunfig.toml` preloads
+  `@app/test-support/preload`, which fails any test that reaches a non-loopback host
+  (fetch, sockets, DNS), even when the code swallows the error. Fake a third party at
+  that edge (`fakeHttpHost`/`fakeDnsHost` in
+  `packages/test-support/src/network-guard.ts`); the API's are in
+  `apps/api/src/__tests__/network-fakes.ts` (DNS MX lookups, Have I Been Pwned,
+  Turnstile). A new workspace with tests needs the same preload. Web component tests are
   colocated `*.test.tsx` files using `renderToString`. bun's `mock.module` is
   process-global across test files — import `./x.js?real` to bypass a leaked mock.
 - DB latency is round trips, not execution: `packages/db` uses node-postgres
@@ -68,6 +73,15 @@ by environment variables.
   check` (CI Lint) fails otherwise. OpenTelemetry stays on its 2.x line
   (`@opentelemetry/api` 1.9.x, 2.x packages, 0.2xx experimental ones) until
   `@vercel/otel` supports 3.x; move the whole family in one PR.
+- Never log or trace a raw error: a failed query's message and stack carry its values
+  (password hashes, session tokens). Log `errorLogValue(err)` in the API and
+  `loggableError(err)` (`@app/otel/errors`) elsewhere, log request paths through
+  `loggablePath`, and never log an emailed link, its token or an email address.
+- Verifying an address signs nobody in (`autoSignInAfterVerification: false`): anyone
+  can register someone else's address, so its link lands on sign-in. Keep it that way,
+  with `revokeSessionsOnPasswordReset`.
+- "Signed out" in the web app is `sessionState(useSession()) === "signed-out"`
+  (`lib/session-state.ts`): a session fetch that failed is not a sign-out.
 - Hono middleware uses `defineMiddleware` from `hono/handler`, not the deprecated
   `createMiddleware` (ESLint refuses it). After `await next()`, `c.req.routePath` is
   the middleware's own pattern: use `respondingRoutePath(c)` (`middleware/trace-http.ts`).
