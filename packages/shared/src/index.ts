@@ -49,3 +49,4 @@ export {
 export { MAX_NAME_LENGTH } from "./limits";
 export type { SignInOptions } from "./sign-in-options";
 export { refuseExampleSecrets } from "./example-secrets";
+export { TURNSTILE_ACTIONS, type TurnstileAction } from "./turnstile";

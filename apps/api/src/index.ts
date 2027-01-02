@@ -2,16 +2,18 @@ import "./instrumentation.js";
 import { refuseExampleSecrets } from "@app/shared";
 import { app } from "./app.js";
 import { logger } from "./lib/logger.js";
+import { isTurnstileTestSecret } from "./lib/turnstile.js";
 import { initDisposableEmailBlocklist } from "./services/email-validation.js";
 
 refuseExampleSecrets({
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
   WS_API_SECRET: process.env.WS_API_SECRET,
 });
-// Logged, not refused: the captcha is off, but sessions are still safe.
-if (process.env.NODE_ENV === "production" && /^[123]x0+AA$/.test(process.env.TURNSTILE_SECRET_KEY ?? "")) {
+// Logged, not a failed start: lib/turnstile.ts refuses every token under a test
+// secret, but other ways to sign in and existing sessions still work.
+if (process.env.NODE_ENV === "production" && isTurnstileTestSecret(process.env.TURNSTILE_SECRET_KEY ?? "")) {
   logger.error("api.turnstile_test_key", {
-    message: "TURNSTILE_SECRET_KEY is one of Cloudflare's test keys, so the captcha checks nothing. Set the real one.",
+    message: "TURNSTILE_SECRET_KEY is one of Cloudflare's test keys, which accept anyone, so password sign-in, sign-up and email forms refuse everyone. Set the real one.",
   });
 }
 

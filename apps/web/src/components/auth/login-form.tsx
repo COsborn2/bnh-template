@@ -8,6 +8,7 @@ import { KeyRound } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthCallbackError } from "@/lib/auth-errors";
 import { useConsumedErrorParam } from "@/hooks/use-consumed-error-param";
+import { TURNSTILE_ACTIONS } from "@app/shared";
 import { getTurnstileTokenResetValue } from "@/lib/turnstile";
 import { Button } from "@/components/ui/button";
 import { GoogleSignInButton } from "@/components/ui/google-sign-in-button";
@@ -75,7 +76,8 @@ export function LoginForm({ google, verification }: LoginFormProps) {
           });
 
       if (signInError) {
-        if (signInError.status === 403) {
+        // Not every 403: a refused captcha and a banned account are 403s too.
+        if (signInError.code === "EMAIL_NOT_VERIFIED") {
           router.push(
             "/auth/verify-email?email=" + encodeURIComponent(identifier),
           );
@@ -160,6 +162,7 @@ export function LoginForm({ google, verification }: LoginFormProps) {
       </div>
 
       <TurnstileSubmitButton
+        action={TURNSTILE_ACTIONS.login}
         isLoading={isLoading}
         loadingText="Signing in..."
         token={turnstileToken}

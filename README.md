@@ -193,7 +193,8 @@ These are used by the API locally, and several are also shared by the WebSocket 
 | `APP_NAME` | `MyApp` | Optional |
 | `RESEND_API_KEY` | empty | Optional locally — emails log to the console when unset (in production they are not sent, and a line says so); any non-empty value is used as a real Resend key |
 | `EMAIL_FROM` | `MyApp <onboarding@resend.dev>` | Optional |
-| `TURNSTILE_SECRET_KEY` | Cloudflare test key | Required in deployed environments |
+| `TURNSTILE_SECRET_KEY` | Cloudflare test key | Required in deployed environments. In production a test key refuses everyone |
+| `TURNSTILE_HOSTNAMES` | unset | Optional; comma-separated hostnames whose Turnstile tokens the API accepts. Defaults to `BETTER_AUTH_URL`'s hostname |
 | `GOOGLE_CLIENT_ID` | empty | Optional |
 | `GOOGLE_CLIENT_SECRET` | empty | Optional |
 | `REDIS_URL` | `redis://localhost:6379` | Required if you use the WebSocket flow |

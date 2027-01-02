@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { MAX_NAME_LENGTH } from "@app/shared";
+import { MAX_NAME_LENGTH, TURNSTILE_ACTIONS } from "@app/shared";
 import { authClient } from "@/lib/auth-client";
 import { getTurnstileTokenResetValue } from "@/lib/turnstile";
 import { GoogleSignInButton } from "@/components/ui/google-sign-in-button";
@@ -139,6 +139,7 @@ export function RegisterForm({ google }: RegisterFormProps) {
       />
 
       <TurnstileSubmitButton
+        action={TURNSTILE_ACTIONS.signUp}
         isLoading={isLoading}
         loadingText="Creating account..."
         token={turnstileToken}

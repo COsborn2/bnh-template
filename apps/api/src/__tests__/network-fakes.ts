@@ -11,8 +11,9 @@
  *    parsing still run for real.
  *  - Cloudflare Turnstile's siteverify (better-auth's captcha plugin, on
  *    requests through the app): answers like the real one does for
- *    Cloudflare's test secrets (TURNSTILE_TEST_SECRETS), and rejects
- *    REJECTED_TURNSTILE_TOKEN under any secret.
+ *    Cloudflare's test secrets (TURNSTILE_TEST_SECRETS), which accept any
+ *    token but REJECTED_TURNSTILE_TOKEN. Any other secret is a real one: it
+ *    accepts only a solvedTurnstileToken.
  *
  * Anything else that isn't this machine is refused, and fails the test that
  * tried it, by the network guard every workspace preloads
@@ -63,6 +64,13 @@ export const TURNSTILE_TEST_SECRETS = {
 /** A token the fake siteverify rejects under any secret, like a forged or expired one. */
 export const REJECTED_TURNSTILE_TOKEN = "rejected-turnstile-token";
 
+const SOLVED_PREFIX = "solved:";
+
+/** A token from a real widget: where it was solved, and for which form. */
+export function solvedTurnstileToken(claims: { hostname: string; action?: string }): string {
+  return SOLVED_PREFIX + JSON.stringify(claims);
+}
+
 /** The fake siteverify endpoint; tests may override it (e.g. a 500). */
 export const turnstileSiteverifyMock = mock(async (request: Request): Promise<Response> => {
   // better-auth's captcha plugin posts JSON.
@@ -73,7 +81,11 @@ export const turnstileSiteverifyMock = mock(async (request: Request): Promise<Re
   if (secret === TURNSTILE_TEST_SECRETS.fails) return fail("invalid-input-response");
   if (secret === TURNSTILE_TEST_SECRETS.spent) return fail("timeout-or-duplicate");
   if (response === REJECTED_TURNSTILE_TOKEN) return fail("invalid-input-response");
-  return Response.json({ success: true, "error-codes": [], hostname: "localhost" });
+  const pass = (claims: object) => Response.json({ success: true, "error-codes": [], ...claims });
+  // Whatever the page, a test secret names example.com and no action.
+  if (secret === TURNSTILE_TEST_SECRETS.passes) return pass({ hostname: "example.com" });
+  if (!response.startsWith(SOLVED_PREFIX)) return fail("invalid-input-response");
+  return pass(JSON.parse(response.slice(SOLVED_PREFIX.length)) as object);
 });
 
 export function installNetworkFakes(): void {

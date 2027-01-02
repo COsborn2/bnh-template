@@ -7,9 +7,12 @@ import {
   Turnstile as TurnstileWidget,
   type TurnstileInstance,
 } from "@marsidev/react-turnstile";
+import type { TurnstileAction } from "@app/shared";
 import { getTurnstileTokenResetValue } from "@/lib/turnstile";
 
 interface TurnstileSubmitButtonProps {
+  /** The form this token is for; the API refuses it anywhere else. */
+  action: TurnstileAction;
   children: React.ReactNode;
   loadingText: string;
   isLoading: boolean;
@@ -29,6 +32,7 @@ interface TurnstileSubmitButtonProps {
  * is not rendered and the token is the dev-bypass value.
  */
 export function TurnstileSubmitButton({
+  action,
   children,
   loadingText,
   isLoading,
@@ -80,6 +84,7 @@ export function TurnstileSubmitButton({
               setTurnstileError(true);
             }}
             options={{
+              action,
               theme: "dark",
               size: "normal",
               appearance: "interaction-only",

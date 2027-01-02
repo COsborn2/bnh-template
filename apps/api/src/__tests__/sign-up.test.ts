@@ -68,6 +68,32 @@ describe("sign-up through the production app", () => {
     expect(mxCalls()).toBe(callsBefore.mx + 1);
   });
 
+  // The login form sends EMAIL_NOT_VERIFIED, and no other 403, to the
+  // verification page (apps/web/src/components/auth/login-form.tsx).
+  test("signing in before verifying says so by code, by email or username", async () => {
+    const email = uniqueEmail("signup");
+    expect((await signUp({ email })).status).toBe(200);
+    const username = (await userByEmail(email))?.username;
+    const attempts = [
+      ["/api/auth/sign-in/email", { email }],
+      ["/api/auth/sign-in/username", { username }],
+    ] as const;
+    for (const [path, identifier] of attempts) {
+      const res = await app.request(path, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: betterAuthBaseUrl,
+          "x-real-ip": freshClientIp(),
+          "x-captcha-response": "any-token",
+        },
+        body: JSON.stringify({ ...identifier, password: PASSWORD }),
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+    }
+  });
+
   test("without a captcha token, or with one Turnstile rejects, nothing else is asked", async () => {
     const email = uniqueEmail("signup");
     const missing = await signUp({ email }, null);
