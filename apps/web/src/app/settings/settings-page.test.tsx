@@ -7,6 +7,7 @@ import { mockAuthClient, mockNextNavigation } from "@/test/page-mocks";
 const exampleUser: SessionUser = { id: "user-1", name: "Ada", email: "ada@example.com", username: "ada", emailVerified: true };
 const passwordAccount = { id: "acc-1", providerId: "credential", accountId: "user-1", scopes: [], createdAt: "2026-01-01T00:00:00.000Z" };
 const googleAccount = { id: "acc-2", providerId: "google", accountId: "g-1", scopes: ["email"], createdAt: "2026-01-01T00:00:00.000Z" };
+const serverPasskey = { id: "pk-1", name: "Work laptop", createdAt: "2026-01-02T00:00:00.000Z", backedUp: true, publicKey: "secret-looking", userId: "user-1" };
 const serverAvatar = { options: {}, svg: '<svg xmlns="http://www.w3.org/2000/svg" data-from="server"></svg>' };
 let user: SessionUser | null = exampleUser;
 let accounts: unknown[] = [passwordAccount];
@@ -24,6 +25,7 @@ mock.module("@/lib/server-api", () => ({
     if (prefetchFails) throw new Error("API unavailable");
     if (path === "/auth/list-accounts") return accounts;
     if (path === "/account/avatar") return serverAvatar;
+    if (path === "/auth/passkey/list-user-passkeys") return [serverPasskey];
     throw new Error(`unexpected server fetch ${path}`);
   },
 }));
@@ -80,6 +82,7 @@ test("each section prefetches only what it shows, alongside the session", async 
   for (const section of ["password", "connections", "delete"]) {
     expect(await fetched(section)).toEqual(["/auth/get-session", "/auth/list-accounts", "/sign-in-options"]);
   }
+  expect(await fetched("passkeys")).toEqual(["/auth/get-session", "/auth/passkey/list-user-passkeys", "/sign-in-options"]);
   expect(await fetched("appearance")).toEqual(["/auth/get-session", "/sign-in-options"]);
 });
 
@@ -96,6 +99,14 @@ test("sign-in methods are settled on the first paint", async () => {
   expect(connections).not.toContain("bnh-skeleton");
 });
 
+test("passkeys are listed on the first paint", async () => {
+  const html = await render("passkeys");
+  expect(html).toContain('href="/settings?section=passkeys" aria-current="page"');
+  expect(html).toContain("Work laptop");
+  expect(html).toContain("Added Jan 2, 2026 · Synced");
+  expect(html).not.toContain("bnh-skeleton");
+});
+
 test("a failed prefetch still renders the section and leaves the fetch to the browser", async () => {
   prefetchFails = true;
   const profile = await render();
@@ -103,6 +114,7 @@ test("a failed prefetch still renders the section and leaves the fetch to the br
   expect(profile).not.toContain("data-from");
   expect(await render("password")).toContain("Change password");
   expect(await render("connections")).toContain("bnh-skeleton");
+  expect(await render("passkeys")).toContain("bnh-skeleton");
 });
 
 test("without Google on the API there's no Connected accounts: its address is the profile", async () => {

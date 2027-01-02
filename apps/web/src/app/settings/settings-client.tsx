@@ -9,11 +9,13 @@ import { SettingsCard, SettingsCardHeader } from "@cosborn2/ui/settings";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { sectionNeedsAccounts, type SettingsSectionId } from "./settings-user";
 import type { LinkedAccount } from "./_components/linked-accounts";
+import type { PasskeyInfo } from "./_components/passkeys";
 import type { Avatar } from "@/stores/avatar";
 import { PageLoading } from "@/components/ui/page-loading";
 import { ProfileSection } from "./_components/profile-section";
 import { EmailSection } from "./_components/email-section";
 import { PasswordSection } from "./_components/password-section";
+import { PasskeysSection } from "./_components/passkeys-section";
 import { ConnectedAccountsSection } from "./_components/connected-accounts-section";
 import { DeleteAccountSection } from "./_components/delete-account-section";
 import { useAccounts } from "./_components/use-accounts";
@@ -28,6 +30,8 @@ interface SettingsClientProps {
   initialAccounts: LinkedAccount[] | null;
   /** The viewer's avatar, prefetched for the profile section; null otherwise. */
   initialAvatar: Avatar | null;
+  /** The viewer's passkeys, prefetched for their section; null otherwise. */
+  initialPasskeys: PasskeyInfo[] | null;
   section: SettingsSectionId;
 }
 
@@ -35,6 +39,7 @@ export function SettingsClient({
   initialUser,
   initialAccounts,
   initialAvatar,
+  initialPasskeys,
   section,
 }: SettingsClientProps) {
   const router = useRouter();
@@ -62,6 +67,7 @@ export function SettingsClient({
     <div className="flex flex-col gap-4 animate-fade-up">
       {section === "profile" && <><ProfileSection user={user} initialAvatar={initialAvatar} /><EmailSection user={user} /></>}
       {section === "password" && <PasswordSection hasPassword={accounts.hasPassword} onPasswordSet={accounts.refetch} />}
+      {section === "passkeys" && <PasskeysSection initialPasskeys={initialPasskeys} />}
       {section === "connections" && <ConnectedAccountsSection accounts={accounts.list} loadError={accounts.error || undefined} onAccountsChange={accounts.refetch} />}
       {section === "appearance" && (
         <SettingsCard>

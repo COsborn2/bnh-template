@@ -77,6 +77,7 @@ describe("migrations folder", () => {
       [1, "0001_perfect_zzzax", 1788808412885, "370e05ca9b7a4c63af00770a5c2f685084972efb6fc2805065f21efa97392417"],
       [2, "0002_true_mad_thinker", 1793520981751, "072a4e9c2eb041525e28651f93fa98a5889279203f40e6896b74d8e652e31471"],
       [3, "0003_dark_masked_marvel", 1794129307898, "6500282ef642f4a0892a25e588b78ea0b33fdf1d0d7af9312b91b6e86cd982d6"],
+      [4, "0004_dizzy_skin", 1798870413082, "704e2330f92e49ed80393003a5cefac9a4ecfa9838149fbd80fe83c13cfe838c"],
     ];
 
     const journal = await readJournal();

@@ -29,15 +29,16 @@ describe("LoginForm server rendering", () => {
     expect(html).toContain("Welcome back");
     expect(html).toContain("Email or username");
     expect(html).toContain("Sign in with Google");
+    expect(html).toContain("Sign in with a passkey");
     expect(html).toContain('href="/auth/register"');
     expect(html).toContain('href="/auth/forgot-password"');
   });
 
-  test("without Google configured, no Google button or divider", () => {
+  test("without Google configured, no Google button; passkeys are always offered", () => {
     const withoutGoogle = renderWithRouter(<LoginForm google={false} />).replaceAll("<!-- -->", "");
     expect(withoutGoogle).toContain("Welcome back");
     expect(withoutGoogle).not.toContain("Sign in with Google");
-    expect(withoutGoogle).not.toContain(">or<");
+    expect(withoutGoogle).toContain("Sign in with a passkey");
   });
 
   test("submit is enabled without a site key (dev-bypass token)", () => {

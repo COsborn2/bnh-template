@@ -247,6 +247,8 @@ const REPLACEMENT_FILES = [
   "packages/db/src/errors.ts",
   "packages/email/src/index.test.ts",
   "packages/test-support/src/network-guard.ts",
+  "apps/api/src/__tests__/passkey.test.ts",
+  "apps/web/src/lib/passkey-errors.ts",
 
   // CI/CD & Deployment
   ".github/workflows/ci.yml",

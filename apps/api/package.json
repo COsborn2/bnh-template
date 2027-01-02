@@ -9,7 +9,7 @@
     "start": "bun dist/index.js",
     "lint": "tsc --noEmit",
     "db:seed": "bun --env-file=../../.env src/db/seed.ts",
-    "test": "bun test"
+    "test": "bun test && bun test ./src/bundle-startup.e2e.ts"
   },
   "dependencies": {
     "@app/db": "workspace:*",
@@ -17,7 +17,8 @@
     "@app/otel": "workspace:*",
     "@app/shared": "workspace:*",
     "@opentelemetry/api": "~1.9.1",
-    "better-auth": "^1.7.28",
+    "@better-auth/passkey": "^1.7.32",
+    "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.5",
     "rate-limiter-flexible": "^11.6.1",

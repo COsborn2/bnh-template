@@ -80,6 +80,11 @@ by environment variables.
 - Verifying an address signs nobody in (`autoSignInAfterVerification: false`): anyone
   can register someone else's address, so its link lands on sign-in. Keep it that way,
   with `revokeSessionsOnPasswordReset`.
+- Passkeys: bound to `BETTER_AUTH_URL`'s hostname (DEPLOYMENT.md "Passkeys"). Their
+  endpoints are better-auth's own, so what an impersonating admin may not do is listed
+  in `PASSKEY_WRITE_PATHS` (`lib/auth.ts`), not guarded in a route.
+  `apps/api/src/bundle-startup.e2e.ts` boots the built API: `bun build` can order
+  modules differently from the runtime, which the other suites never see.
 - "Signed out" in the web app is `sessionState(useSession()) === "signed-out"`
   (`lib/session-state.ts`): a session fetch that failed is not a sign-out.
 - Hono middleware uses `defineMiddleware` from `hono/handler`, not the deprecated

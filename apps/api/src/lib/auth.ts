@@ -10,7 +10,8 @@ import {
   haveIBeenPwned,
   testUtils,
 } from "better-auth/plugins";
-import { createAuthMiddleware, APIError, isAPIError } from "better-auth/api";
+import { passkey } from "@better-auth/passkey";
+import { createAuthMiddleware, getSessionFromCtx, APIError, isAPIError } from "better-auth/api";
 import { MAX_NAME_LENGTH } from "@app/shared";
 import {
   sendVerificationEmail,
@@ -35,6 +36,15 @@ import {
 
 const isTest = process.env.NODE_ENV === "test";
 const isDev = process.env.NODE_ENV !== "production";
+
+// Passkey changes go through better-auth's own endpoints, so the route-level
+// guardImpersonation (lib/impersonation.ts) never sees them.
+const PASSKEY_WRITE_PATHS = new Set([
+  "/passkey/generate-register-options",
+  "/passkey/verify-registration",
+  "/passkey/update-passkey",
+  "/passkey/delete-passkey",
+]);
 
 /**
  * Gate every outbound auth email behind the per-recipient rate limit
@@ -64,8 +74,9 @@ async function sendRateLimitedAuthEmail(
 }
 
 /**
- * A name past MAX_NAME_LENGTH is refused: better-auth's sign-up and
- * update-user take any length, and the name is shown wherever the user is.
+ * A name past MAX_NAME_LENGTH is refused: better-auth's sign-up, update-user
+ * and passkey endpoints take any length, and the name is shown wherever the
+ * user (or the passkey) is.
  */
 function refuseLongName(name: unknown): void {
   if (typeof name === "string" && name.length > MAX_NAME_LENGTH) {
@@ -372,6 +383,10 @@ export const auth = betterAuth({
       "/request-password-reset": { window: 10 * 60, max: 3 },
       "/send-verification-email": { window: 10 * 60, max: 3 },
       "/delete-user": { window: 60 * 60, max: 5 },
+      // Both run before anyone is signed in, and every options request
+      // writes a challenge row. A real sign-in is one of each.
+      "/passkey/generate-authenticate-options": { window: 60, max: 20 },
+      "/passkey/verify-authentication": { window: 60, max: 20 },
     },
   },
 
@@ -420,12 +435,38 @@ export const auth = betterAuth({
     haveIBeenPwned(),
     admin(),
     username(),
+    passkey({
+      // A passkey is bound to this host for good: the browser only offers it
+      // on the rpID it was created for, so changing BETTER_AUTH_URL's host
+      // strands every registered passkey (DEPLOYMENT.md "Passkeys").
+      rpID: new URL(betterAuthBaseUrl).hostname,
+      origin: betterAuthBaseUrl,
+      authenticatorSelection: {
+        // The login page offers "Sign in with a passkey" without asking for
+        // an email first, which only a discoverable credential can answer.
+        residentKey: "required",
+        // A passkey replaces the password outright, so the device must check
+        // the person (biometric or screen lock), not just that one is there.
+        userVerification: "required",
+      },
+    }),
     ...(isDev ? [openAPI()] : []),
     ...(isTest ? [testUtils({ captureOTP: true })] : []),
   ],
 
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (PASSKEY_WRITE_PATHS.has(ctx.path)) {
+        // An admin impersonating a user must not be able to add a passkey to
+        // that account (a way in that outlives the impersonation) or remove
+        // the owner's. Read from the database: the cookie cache is not the
+        // place to trust for this.
+        const current = await getSessionFromCtx(ctx, { disableCookieCache: true });
+        if ((current?.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy) {
+          throw new APIError("FORBIDDEN", { message: "Not available while impersonating" });
+        }
+        refuseLongName((ctx.body as Record<string, unknown> | undefined)?.name);
+      }
       if (ctx.path === "/sign-up/email") {
         const body = ctx.body as Record<string, unknown> | undefined;
         refuseLongName(body?.name);

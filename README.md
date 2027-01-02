@@ -68,6 +68,7 @@ publish or reinstall step.
 
 - Email/password authentication with email verification. The link verifies the address and lands on sign-in: it signs nobody in, so an address someone else registered never opens their account
 - Google OAuth support that can be disabled by leaving credentials unset (its buttons go with it)
+- Passkey sign-in (`@better-auth/passkey`), added and removed under Settings → Passkeys; nothing to configure, but a passkey only works on the hostname it was created on (see [Passkeys](./DEPLOYMENT.md#passkeys))
 - Password reset (which signs out every session) and password-changed email flows
 - Self-service change-email and delete-account flows, both confirmed by email, plus connected-accounts (link/unlink Google) and a set-password path for OAuth-only users, all on the settings page
 - Username support with availability checking

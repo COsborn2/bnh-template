@@ -4,10 +4,12 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useNavigate } from "@/components/navigation-progress";
 import Link from "next/link";
+import { KeyRound } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthCallbackError } from "@/lib/auth-errors";
 import { useConsumedErrorParam } from "@/hooks/use-consumed-error-param";
 import { getTurnstileTokenResetValue } from "@/lib/turnstile";
+import { Button } from "@/components/ui/button";
 import { GoogleSignInButton } from "@/components/ui/google-sign-in-button";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -34,6 +36,7 @@ export function LoginForm({ google, verification }: LoginFormProps) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isPasskeyBusy, setIsPasskeyBusy] = useState(false);
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState(() =>
     getTurnstileTokenResetValue(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY),
@@ -87,6 +90,26 @@ export function LoginForm({ google, verification }: LoginFormProps) {
       setError("Login failed");
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handlePasskeySignIn() {
+    setError("");
+    setIsPasskeyBusy(true);
+    try {
+      // Loaded on demand: nobody signing in another way needs the WebAuthn
+      // client.
+      const { signInWithPasskey } = await import("@/lib/passkeys");
+      const result = await signInWithPasskey();
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      navigate("/dashboard");
+    } catch {
+      setError("Passkey sign-in failed. Please try again or sign in another way.");
+    } finally {
+      setIsPasskeyBusy(false);
     }
   }
 
@@ -147,20 +170,23 @@ export function LoginForm({ google, verification }: LoginFormProps) {
         Sign in
       </TurnstileSubmitButton>
 
+      <AuthDivider label="or" />
+
       {google && (
-        <>
-          <AuthDivider label="or" />
-          <GoogleSignInButton
-            text="Sign in with Google"
-            onClick={() => {
-              authClient.signIn.social({
-                provider: "google",
-                callbackURL: "/dashboard",
-              });
-            }}
-          />
-        </>
+        <GoogleSignInButton
+          text="Sign in with Google"
+          onClick={() => {
+            authClient.signIn.social({
+              provider: "google",
+              callbackURL: "/dashboard",
+            });
+          }}
+        />
       )}
+      <Button type="button" variant="secondary" onClick={() => void handlePasskeySignIn()} disabled={isPasskeyBusy}>
+        <KeyRound size={16} aria-hidden="true" />
+        {isPasskeyBusy ? "Waiting for your passkey..." : "Sign in with a passkey"}
+      </Button>
 
       <p className="text-center text-sm text-text-muted">
         Don&apos;t have an account?{" "}

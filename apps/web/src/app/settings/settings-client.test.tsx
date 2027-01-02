@@ -27,7 +27,7 @@ const { SettingsClient } = await import("./settings-client");
 function render(live: LiveSession): string {
   session = live;
   return renderToStaticMarkup(
-    <SettingsClient initialUser={ada} initialAccounts={null} initialAvatar={null} section="profile" />,
+    <SettingsClient initialUser={ada} initialAccounts={null} initialAvatar={null} initialPasskeys={null} section="profile" />,
   );
 }
 
