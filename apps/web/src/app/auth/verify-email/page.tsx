@@ -8,6 +8,7 @@ import {
   Turnstile as TurnstileWidget,
   type TurnstileInstance,
 } from "@marsidev/react-turnstile";
+import { TURNSTILE_ACTIONS } from "@app/shared";
 import { getTurnstileTokenResetValue } from "@/lib/turnstile";
 import { Notice } from "@/components/ui/notice";
 import { Button } from "@/components/ui/button";
@@ -137,6 +138,7 @@ function VerifyEmailContent() {
                 setTurnstileError(true);
               }}
               options={{
+                action: TURNSTILE_ACTIONS.verifyEmail,
                 theme: "dark",
                 size: "normal",
                 appearance: "interaction-only",

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
+import { TURNSTILE_ACTIONS } from "@app/shared";
 import { getTurnstileTokenResetValue } from "@/lib/turnstile";
 import { Input } from "@/components/ui/input";
 import { TurnstileSubmitButton } from "@/components/ui/turnstile-submit-button";
@@ -87,6 +88,7 @@ export default function ForgotPasswordPage() {
       />
 
       <TurnstileSubmitButton
+        action={TURNSTILE_ACTIONS.passwordReset}
         isLoading={isLoading}
         loadingText="Sending..."
         token={turnstileToken}

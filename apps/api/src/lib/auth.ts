@@ -6,7 +6,6 @@ import {
   admin,
   username,
   openAPI,
-  captcha,
   haveIBeenPwned,
   testUtils,
 } from "better-auth/plugins";
@@ -28,6 +27,7 @@ import { user as userTable } from "@app/db/schema";
 import { betterAuthBaseUrl } from "./config.js";
 import { googleCredentials } from "./google.js";
 import { betterAuthLog, errorLogValue, logger } from "./logger.js";
+import { turnstilePlugins } from "./turnstile.js";
 import {
   betterAuthRateLimitStorage,
   consumeEmailSendLimit,
@@ -416,22 +416,7 @@ export const auth = betterAuth({
   },
 
   plugins: [
-    captcha({
-      provider: "cloudflare-turnstile",
-      secretKey: process.env.TURNSTILE_SECRET_KEY!,
-      // Setting `endpoints` replaces Better Auth's defaults, so list every
-      // credential endpoint explicitly: the plugin matches paths exactly, and
-      // the username plugin's /sign-in/username is a separate route that the
-      // login form also submits (with the Turnstile header) for identifiers
-      // without an "@". Verification resends are direct calls from the app.
-      endpoints: [
-        "/sign-up/email",
-        "/sign-in/email",
-        "/sign-in/username",
-        "/request-password-reset",
-        "/send-verification-email",
-      ],
-    }),
+    ...turnstilePlugins(),
     haveIBeenPwned(),
     admin(),
     username(),
