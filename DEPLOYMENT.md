@@ -22,15 +22,15 @@ Those service names matter twice: the variable examples below use Railway refere
 
 ## Before You Start
 
-Gather these first so you never have to stop mid-setup:
+You need these accounts and keys. Turnstile and Google ask for your app's public address, so create those keys once Railway has given you one:
 
 | What | Needed for | Where to get it |
 |---|---|---|
-| Railway account | everything below | [railway.com](https://railway.com) |
+| Railway account on the **Hobby** plan or higher | everything below: the app is eight services, and a trial project is limited to five | [railway.com](https://railway.com) |
 | Your app<!-- template-only --> scaffolded and<!-- /template-only --> pushed to GitHub | CI/CD image publishing and deploys | Step 0 below |
-| Cloudflare Turnstile **site key + secret key** | production auth forms (register/login) | Cloudflare dashboard -> Turnstile -> Add widget (free) |
-| Resend API key + verified sender domain | real email delivery (optional but recommended) | [resend.com](https://resend.com) -> API Keys / Domains |
-| Google OAuth client ID + secret | Google login (optional) | Google Cloud console -> APIs & Services -> Credentials -> OAuth client ID |
+| Cloudflare Turnstile **site key + secret key** | production auth forms (register/login) | [Turnstile](#turnstile) below (free) |
+| Resend API key, and a domain you own before other people sign up | verifying new accounts and resetting passwords | [Email](#email) below |
+| Google OAuth client ID + secret | Google login (optional) | [Google sign-in](#google-sign-in) below |
 | Honeycomb ingest API key | tracing (optional) | [honeycomb.io](https://www.honeycomb.io) -> environment API keys |
 
 Two credentials are created *during* setup rather than up front — where to get each is spelled out in Step 8:
@@ -38,29 +38,142 @@ Two credentials are created *during* setup rather than up front — where to get
 - `RAILWAY_TOKEN` (a Railway project token; requires the Railway project from Step 1 to exist first)
 - `DEPENDABOT_AUTOMERGE_PAT` (a GitHub personal access token; optional)
 
-The quickest way to set up Railway is the template in the next section. Done by hand, the order of operations is:
+The quickest way to set up Railway is the template: the [next section](#quick-start-the-railway-template) is the whole setup, start to finish. Done by hand, the order of operations is:
 
 0. Push the app to GitHub<!-- template-only -->, scaffolding it from the template first<!-- /template-only --> (Step 0)
 1. Railway: project, databases, app services, public domain (Steps 1–4)
 2. Railway: shared + per-service variables, healthchecks (Steps 5–7)
 3. GitHub: environments, tokens, variables, branch protection (Step 8)
 4. First deploy: `migrate`, then the long-running services (Steps 9–10)
-5. Verify everything, then optionally wire up cron (Steps 11–12)
+5. Verify everything, [make yourself an admin](#make-yourself-an-admin), then optionally wire up cron (Steps 11–12)
 
 ## Quick Start: the Railway Template
 
-The [Railway template](https://railway.com/deploy/SHLeZJ) creates all eight services with their variables, secrets, health checks, private networking, cron schedule and public domain. It replaces Steps 1–7, 9, 10 and 12:
+The [Railway template](https://railway.com/deploy/SHLeZJ) creates all eight services with their variables, secrets, health checks, private networking, cron schedule and public domain. It replaces Steps 1–7, 9, 10 and 12. Work through these in order:
 
-1. Push your app to GitHub (Step 0), so its images get published.
-2. Open the template, set `APP_NAME` on the `api` service to your product's name, and deploy. Every other field can stay as it is. If you already have them, fill in `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY` with `EMAIL_FROM`, and the two `GOOGLE_*` values on `api`. The secrets are generated.
-3. Open the `proxy` service's domain. The home page should load. This is the starter's own build on an empty database, so sign-in doesn't work yet. `migrate` and `cron` run a placeholder image that exits at once.
-4. Add that domain to your Turnstile widget's hostnames, and to Google's redirect URIs if you use Google sign-in (Step 6). Then set what you left blank on `api`: `TURNSTILE_SECRET_KEY` (sign-up and sign-in fail without it), and `RESEND_API_KEY` with `EMAIL_FROM` (new accounts can't verify their address without them).
-5. Let Railway pull your app's images: make the GHCR packages public, or add registry credentials to `api`, `web`, `ws`, `migrate` and `cron` (end of Step 3).
-6. Set up GitHub (Step 8), with `NEXT_PUBLIC_APP_URL` set to the `proxy` domain.
-7. Run the `Redeploy All Services` workflow. It builds your app with those values, switches every service except `proxy` to your images, and runs your migrations. From then on, each push to `main` deploys what changed.
-8. Verify the deployment (Step 11).
+1. [Push your app to GitHub](#push-your-app-to-github)
+2. [Deploy the template](#deploy-the-template)
+3. [Turnstile](#turnstile): required, or nobody can sign up or sign in with a password
+4. [Email](#email): needed to verify new accounts
+5. [Google sign-in](#google-sign-in): optional
+6. [Connect GitHub to Railway](#connect-github-to-railway)
+7. [Deploy your app](#deploy-your-app)
+8. [Make yourself an admin](#make-yourself-an-admin)
+9. [Check it and add extras](#check-it-and-add-extras)
 
-The template keeps `APP_NAME` and the two generated secrets on `api`, and the other services reference them there. The steps below use shared variables instead. Both work.
+### Push your app to GitHub
+
+Follow Step 0 below. The first push publishes your app's images. Its `Deploy to Railway` job fails, because Railway isn't connected yet.
+
+### Deploy the template
+
+1. Open the [template](https://railway.com/deploy/SHLeZJ), set `APP_NAME` on `api` to your product's name, and deploy. Leave the blank fields blank for now: most of them need your app's address, which doesn't exist yet. The secrets are generated.
+2. Open the `proxy` service and copy its domain from **Settings → Networking**, for example `myapp-production.up.railway.app`. The steps below call it `<your-domain>`.
+3. Open `https://<your-domain>`. The home page should load. It is the starter's own build on an empty database, so sign-in doesn't work yet. `migrate` and `cron` run a placeholder image that exits at once.
+
+The next three steps add variables to the `api` service, on its **Variables** tab. Railway holds variable changes until you click **Deploy**, so add them all and deploy once.
+
+### Turnstile
+
+Cloudflare Turnstile keeps bots out of the sign-up, sign-in and password-reset forms. A free Cloudflare account is enough, and your site doesn't have to be on Cloudflare.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/turnstile), open **Turnstile** and select **Add widget**.
+2. Name it, and add `<your-domain>` under **Hostname management**, without `https://`. Keep the **Managed** mode. If it asks for a region, choose **Rest of World**. Select **Create**.
+3. Set the **secret key** as `TURNSTILE_SECRET_KEY` on `api`.
+4. Keep the **site key** for [Connect GitHub to Railway](#connect-github-to-railway). It is built into the web image, so setting it in Railway does nothing.
+
+### Email
+
+[Resend](https://resend.com) sends the emails that verify addresses and reset passwords.
+
+1. In Resend, open **API Keys**, create a key with **Sending access**, and set it as `RESEND_API_KEY` on `api`.
+2. That is enough to create your own account. Until you verify a domain, Resend delivers only to the email address of your Resend account, so sign up to your app with that one.
+3. Before anyone else signs up, verify a domain you own: open **Domains**, add it, create the DNS records Resend shows you, and start the verification. Wait until the domain shows as verified, which can take from minutes to a few days, because every email from an unverified domain fails. Then set `EMAIL_FROM` on `api` to a sender on exactly that domain, for example `MyApp <noreply@example.com>`. An `up.railway.app` address can't be used here. Without a domain, other people can sign up only with Google.
+
+### Google sign-in
+
+Skip this if you don't want it. The Google buttons stay hidden until both values are set.
+
+1. In the [Google Cloud console](https://console.cloud.google.com), create a project and open **Google Auth Platform**. Choose **Get started**, fill in your app's name and contact addresses, and choose **External** as the audience.
+2. Under **Clients**, create a client of type **Web application**. Leave the JavaScript origins empty, and add this redirect URI exactly:
+
+   ```text
+   https://<your-domain>/api/auth/callback/google
+   ```
+
+3. Copy the client ID and secret before you close the dialog, because Google shows the whole secret only once. Set them as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on `api`.
+4. Under **Audience**, select **Publish app**. If the button is greyed out, fill in the home page, privacy policy link and authorized domain (`<your-domain>` in full) under **Branding** first. This can wait: the app asks only for a name, email address and picture, so people can sign in before you publish it, and Google doesn't have to review it. Until Google verifies your brand, its consent screen shows your domain instead of your app's name.
+
+If Google answers `redirect_uri_mismatch`, compare the two addresses character by character. A change there can take from five minutes to a few hours to apply.
+
+### Connect GitHub to Railway
+
+1. In Railway, open the project's **Settings → Tokens**, create a token for the `production` environment, and copy it. Railway shows it only once.
+2. In your GitHub repository, open **Settings → Environments → production** (create it if it isn't there) and add the token as an environment secret named `RAILWAY_TOKEN`. A private repository on GitHub Free has no environments: add it under **Settings → Secrets and variables → Actions** instead. [Step 8](#the-production-environment-and-railway_token) explains the difference.
+3. Under **Settings → Secrets and variables → Actions → Variables**, add:
+
+   | Variable | Value |
+   |---|---|
+   | `NEXT_PUBLIC_APP_NAME` | Your product's name, as in `APP_NAME` |
+   | `NEXT_PUBLIC_APP_URL` | `https://<your-domain>` |
+   | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The Turnstile **site key** |
+
+4. Let Railway download your images. Choose one:
+
+   - **If your code is public**, make the images public too. Open **Packages** on your GitHub repository's page, and for each of `api`, `web`, `ws`, `migrate` and `cron` that is private, open **Package settings → Change visibility** and make it public. This can't be undone.
+   - **If your code is private**, keep the images private: anyone can download a public image and read your server code, which the images include as source maps. (None of your secrets are in them.) Create a **classic** GitHub personal access token with the `read:packages` scope, and add it as the registry credentials in each of those five services' **Settings** in Railway. This needs Railway's Pro plan.
+
+### Deploy your app
+
+1. Check that Railway has no changes waiting: everything you set on its services must be deployed.
+2. On GitHub, open **Actions → Redeploy All Services**, select **Run workflow**, and run it on `main`.
+
+It builds your app with the values above, switches every service except `proxy` to your images, and creates the database tables. The workflow turns green before Railway has finished, so check there too: `api`, `web` and `ws` should be running your images, and `migrate`'s log should say `Migrations complete.` If Railway couldn't download an image, make that package public or fix its credentials, and run the workflow again.
+
+`https://<your-domain>` is now your app, and each push to `main` deploys what changed.
+
+### Make yourself an admin
+
+No account is an admin to begin with, so you promote the first one in the database.
+
+1. Sign up at `https://<your-domain>/auth/register` with your email address and a password, open the link in the email, and sign in with that password. **Don't skip signing in:** anyone can register an address that isn't theirs, and your password working shows that this account is yours. If it is refused, or the email never comes, your address probably has an account already: you signed in with Google before, or someone else registered it first. Use **Forgot password?** on the sign-in page to set a new password, which replaces any old one, and sign in with that.
+2. In Railway, open the `Postgres` service's **Data** tab. Paste this into its query box with your address, as one line, and run it:
+
+   ```sql
+   UPDATE "user" SET role = 'admin' WHERE email = lower('you@example.com') AND email_verified RETURNING email, role;
+   ```
+
+   It should return one row. If it returns none, the address is wrong or isn't verified yet.
+3. Sign out and sign in again. The dashboard now has an **Admin** button, which opens `/admin`. (A session you stay signed in to can take five minutes to notice the change.)
+
+Promote anyone else from there: open the user and use **Change role**.
+
+To run the query from your own computer instead, install the [Railway CLI](https://docs.railway.com/cli) and `psql`, then run `railway login`, `railway link` and `railway connect Postgres`.
+
+### Check it and add extras
+
+Go through [Step 11](#step-11-verify-the-deployment). Passkeys work without any setup. Every night at midnight UTC, `cron` deletes expired sessions and links, and accounts left unverified for 7 days.
+
+These are optional:
+
+- **Your own domain:** see [below](#use-your-own-domain).
+- **Traces:** set `HONEYCOMB_API_KEY`, or another OTLP backend, on `api`, `ws` and `web` ([variables](#observability-variables-optional-any-service)).
+- **Branch protection:** require the `Docker Images` check on `main` ([how](#branch-protection)). On a private repository, this and the next one need a paid GitHub plan.
+- **Dependency updates that merge themselves:** add a [`DEPENDABOT_AUTOMERGE_PAT`](#dependabot_automerge_pat-optional).
+
+The template keeps `APP_NAME` and the two generated secrets on `api`, and the other services reference them there. The numbered steps below use shared variables instead. Both work.
+
+### Use your own domain
+
+The app's address is set in up to five places, so change them together:
+
+1. Railway: add the domain to `proxy` under **Settings → Networking** (if it asks for a port, choose `8080`), and create every DNS record it shows you. Wait until `https://<your new domain>` opens your home page.
+2. Cloudflare: add it to the Turnstile widget's hostnames.
+3. Google, if you use it: add `https://<your new domain>/api/auth/callback/google` as a redirect URI.
+4. Railway: set `BETTER_AUTH_URL` on `api` to `https://<your new domain>`, and deploy the change. This moves sign-in there.
+5. GitHub: change `NEXT_PUBLIC_APP_URL`, then run `Redeploy All Services`.
+
+From then on, use only the new address. Everyone signs in again there, and signing in at the old one no longer works properly. Passkeys created on the old address stop working (see [Passkeys](#passkeys)).
 
 ## Railway Features This Guide Uses
 
@@ -217,7 +330,7 @@ ghcr.io/cosborn2/bnh-template/proxy:latest
 
 Where the first images come from: CI treats the very first push to `main` as affecting every service, so the initial push publishes all of these images to GHCR. If your repo already had pushes before the CI workflow existed, or you need to reseed the packages, manually dispatch the `Redeploy All Services` workflow once from the Actions tab — it builds and publishes every service image (including `cron`) regardless of what changed, and its images are pushed before its Railway patch step runs, so it seeds GHCR even if the patch fails. Either way, expect the `Deploy to Railway` job of that first run to fail red until Step 8 is complete (the `RAILWAY_TOKEN` environment secret exists and these Railway services are created) — the images are still published before the deploy job runs, so either finish Steps 3 and 8 before your first push or accept one red deploy job on the initial run.
 
-Make sure Railway can pull the images: either make each GHCR package public after its first publish (see the README), or configure registry credentials on the Railway services.
+Make sure Railway can pull the images: either make each GHCR package public after its first publish, or configure registry credentials on the Railway services. [Connect GitHub to Railway](#connect-github-to-railway) has the steps for both, and what becomes public.
 
 Fallback (Railway source builds): if you prefer to let Railway build from the repo instead, set `RAILWAY_DOCKERFILE_PATH` on each service and keep the source root at `/` — these Dockerfiles need repo-root build context because they use Turbo prune and copy the full workspace before pruning.
 
@@ -243,7 +356,7 @@ Example:
 https://myapp-production.up.railway.app
 ```
 
-If you plan to use a custom domain later, you can still use the Railway domain first, then switch `BETTER_AUTH_URL` to the custom domain once it is attached. Passkeys created on the old hostname stop working after the switch (see [Passkeys](#passkeys)).
+You can start on the Railway domain and move later: [Use your own domain](#use-your-own-domain) lists everything to change.
 
 ## Step 5: Configure Shared Variables
 
@@ -277,9 +390,9 @@ Set `PORT` on `api`, `web` and `ws`. Railway gives a service without one `PORT=8
 | `BETTER_AUTH_URL` | `${{ shared.BETTER_AUTH_URL }}` | Required | Public app origin. Also used in email links. |
 | `APP_NAME` | `${{ shared.APP_NAME }}` | Optional but recommended | Keeps API emails in sync with the web app name. |
 | `WS_API_SECRET` | `${{ shared.WS_API_SECRET }}` | Required | Must match the `ws` service. |
-| `TURNSTILE_SECRET_KEY` | `0x4AAAAAAA...` | Required | The secret key of your Turnstile widget. Cloudflare's test keys (`1x0000…AA`) accept any visitor, so the API logs `api.turnstile_test_key` as an error if it starts with one in production. |
+| `TURNSTILE_SECRET_KEY` | `0x4AAAAAAA...` | Required | The secret key of your [Turnstile widget](#turnstile). Cloudflare's test keys (`1x0000…AA`) accept any visitor, so the API logs `api.turnstile_test_key` as an error if it starts with one in production. |
 | `RESEND_API_KEY` | `re_xxxxxxxxxxxxxxxxx` | Optional but recommended | Without it, no email is sent, and each one is logged as not sent (never its link, which is a credential). New accounts can't verify their address, so a real deployment needs it. |
-| `EMAIL_FROM` | `MyApp <noreply@example.com>` | Optional but recommended | If omitted, it falls back to `onboarding@resend.dev`. Use a verified sender for real email delivery. |
+| `EMAIL_FROM` | `MyApp <noreply@example.com>` | Optional but recommended | If omitted, it falls back to `onboarding@resend.dev`. Resend delivers mail from that one only to your own Resend account's address, so use a verified sender (see [Email](#email)). |
 | `GOOGLE_CLIENT_ID` | `1234567890-abc.apps.googleusercontent.com` | Optional | Leave unset to disable Google OAuth. |
 | `GOOGLE_CLIENT_SECRET` | `GOCSPX-...` | Optional | Leave unset to disable Google OAuth. If you set one Google var, set both. |
 | `LOG_LEVEL` | `info` | Optional | Winston level for the API's structured JSON logs (`error`, `warn`, `info`, `debug`). |
@@ -290,6 +403,7 @@ Do not set `RATE_LIMITS_DISABLED` in Railway. It is a local-development bypass a
 
 Google OAuth note:
 
+- [Google sign-in](#google-sign-in) has the steps for creating the client.
 - If you enable Google login, the callback lives under your public app origin.
 - Linking Google from Settings uses the same credentials; without them the "Connected accounts" section is hidden, like the sign-in button. A failed link callback returns to `/settings?section=connections&error=<code>`, so no redirect URI beyond `/api/auth/callback/google` is needed.
 - In this deployment shape, that means using your proxy domain, for example `https://myapp-production.up.railway.app/api/auth/callback/google`.
@@ -534,12 +648,12 @@ Check these in order:
 1. Visit the proxy public URL and confirm the home page loads.
 2. Open `https://myapp-production.up.railway.app/api/health` and confirm you get `{ "status": "ok" }`.
 3. Open `https://myapp-production.up.railway.app/health` and confirm the web health route works through the proxy.
-4. Register a user and confirm auth flows work.
+4. Register a user and confirm auth flows work. Then [make yourself an admin](#make-yourself-an-admin).
 5. Trigger an email flow and verify email delivery if `RESEND_API_KEY` is configured.
 6. If you use Google OAuth, confirm the callback URL configured in Google matches the proxy domain.
 7. If you use the realtime example, confirm the browser connects to `/ws` through the proxy, that `api`, `ws`, and `Redis` all show healthy logs, and that the online-users presence list updates when a second browser joins.
 8. If you configured tracing, confirm traces arrive in Honeycomb (or your OTLP backend) after clicking through the app.
-9. Push a trivial change to `main` and confirm the CI run publishes the affected images and the `Deploy to Railway` job summary lists the patched services and images.
+9. Push a small code change in `apps/web` to `main` (a README edit deploys nothing) and confirm the CI run publishes the affected images and the `Deploy to Railway` job summary lists the patched services and images.
 
 ## Step 12: Optional Cron Setup
 
@@ -567,7 +681,7 @@ Request latency is usually dominated by **round trips to Postgres**, not query e
 
 ### Measure
 
-In the `Postgres` service's "Database" tab (or any `psql` session):
+In the `Postgres` service's **Data** tab (or any `psql` session):
 
 ```sql
 -- Settings the checklist below refers to
@@ -639,5 +753,5 @@ Execution times there exclude the network. If they're small but requests are sti
 | Turnstile never validates | Site key and secret key do not match environments | Set the site key as the GitHub repository variable `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (Step 8) and run `Redeploy All Services`. Set the same widget's secret as `TURNSTILE_SECRET_KEY` on `api`, and check that the proxy's domain is in the widget's hostnames |
 | Latest changes do not appear after CI succeeds | The service was not affected by change detection, the `Deploy to Railway` job is waiting on the `production` environment approval, or Railway could not pull the GHCR image | Confirm the service appears in the CI run's affected list and deploy summary, approve the pending environment deployment, and make sure Railway can access `ghcr.io/<owner>/<repo>/<service>:sha-<commit>` |
 | CI deploy job fails resolving services | `RAILWAY_TOKEN` is missing from the `production` environment, is not a project token, or Railway service names do not match `web`/`api`/`ws`/`proxy`/`migrate`/`cron` | Store a Railway project token as the `production` environment secret and align service names |
-| Railway cannot pull `ghcr.io/<owner>/<repo>/<service>:latest` during first setup | The images were never published (the repo predates the CI workflow) or the GHCR packages are still private | Dispatch `Redeploy All Services` once to publish every image, then make each package public or configure registry credentials |
+| Railway cannot pull `ghcr.io/<owner>/<repo>/<service>` during first setup | The images were never published (the repo predates the CI workflow) or the GHCR packages are still private | If there are no packages yet, run `Redeploy All Services` to publish them. Make each package public or configure registry credentials, then run `Redeploy All Services` again (or, if `RAILWAY_TOKEN` isn't set yet, redeploy the failed services in Railway) |
 | Rate limits behave differently per instance | `REDIS_URL` is unset or Redis is unreachable, so limits fall back to per-instance memory | Point `REDIS_URL` at the shared `Redis` service |
