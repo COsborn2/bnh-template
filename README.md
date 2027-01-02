@@ -359,15 +359,11 @@ The app includes:
 
 The users list is served by `GET /api/admin/users` (`apps/api/src/routes/admin.ts`), which combines search, role, status and verified filters server-side and returns a true total. Impersonate/stop use soft navigation (`router.push` + `router.refresh`), and the banner re-probes whenever the signed-in user changes. `bun run db:seed` creates an admin user for local development.
 
-To promote a user manually:
-
-```sql
-UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
-```
+In a deployed app, no account is an admin to begin with: [Make yourself an admin](./DEPLOYMENT.md#make-yourself-an-admin) in DEPLOYMENT.md has the steps for the first one. An admin can then promote others from `/admin`.
 
 ## Deployment
 
-The [Railway template](https://railway.com/deploy/SHLeZJ) creates the whole Railway project in one step: follow "Quick Start" in [DEPLOYMENT.md](./DEPLOYMENT.md#quick-start-the-railway-template). The rest of that guide includes:
+The [Railway template](https://railway.com/deploy/SHLeZJ) creates the whole Railway project in one step. Follow "Quick Start" in [DEPLOYMENT.md](./DEPLOYMENT.md#quick-start-the-railway-template), which also covers Turnstile, email, Google sign-in and your first admin account. The rest of that guide includes:
 
 - recommended service layout
 - GHCR image-based Railway service setup (with a source-build fallback)
@@ -396,7 +392,7 @@ A manually-triggered `Redeploy All Services` workflow (`.github/workflows/redepl
 
 For branch protection, require the `Docker Images` status check — it aggregates the dynamic per-service Docker jobs into one stable check name, and it also fails whenever lint, build, or test fail, so it is safe as the sole required check.
 
-If you want anonymous `docker pull` access, make each package public in GitHub after its first publish:
+If you want anonymous `docker pull` access, make each package public in GitHub after its first publish. Anyone can then read your server code too, because the images include its source maps:
 
 1. Open the package from the repository owner's `Packages` tab.
 2. Open `Package settings`.
