@@ -1,13 +1,19 @@
 name: Dependabot Auto-Merge
 
 on:
-  pull_request_target:
+  # Not pull_request_target: GitHub blocks that event by default in public
+  # repositories, and a blocked run fails before it starts, with no check on
+  # the PR. On pull_request, a run Dependabot starts can only read *Dependabot*
+  # secrets (Settings -> Secrets and variables -> Dependabot), so that is where
+  # DEPENDABOT_AUTOMERGE_PAT belongs. An Actions secret arrives here empty.
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
 
+# Approving and merging use the PAT; the built-in token only reads the PR.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
 
 jobs:
   automerge:
@@ -16,35 +22,22 @@ jobs:
     steps:
       - name: Fetch Dependabot metadata
         id: metadata
-        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2.5.0
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
 
-      - name: Check shared UI release policy
-        id: ui-policy
-        env:
-          UPDATED_DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+      - name: Verify Dependabot-only changes
+        id: verify
         run: |
           set -euo pipefail
-          allowed="$(jq -r '
-            if type != "array" then error("Expected dependency metadata array")
-            elif length == 0 then error("Missing dependency metadata")
-            elif any(.[]; (.dependencyName | type) != "string") then error("Missing dependency name")
-            else all(.[] | select(.dependencyName == "@cosborn2/ui");
-              .updateType == "version-update:semver-patch"
-              and ((.prevVersion // "") | test("^[0-9]+[.][0-9]+[.][0-9]+$"))
-              and ((.newVersion // "") | test("^[0-9]+[.][0-9]+[.][0-9]+$")))
-            end
-          ' <<< "$UPDATED_DEPENDENCIES")"
-          echo "allow_automerge=$allowed" >> "$GITHUB_OUTPUT"
-          if [ "$allowed" != "true" ]; then
-            echo "Shared UI beta, breaking, or unclassified updates require manual review."
-          fi
-
-      - name: Verify Dependabot-only changes
-        run: |
+          # Anyone who can push can write Dependabot's name on a commit, so it
+          # also has to carry GitHub's own signature. A squash merge of a
+          # Dependabot PR is signed the same way, so the job's actor check and
+          # the head check below still matter.
           non_dependabot_commits="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" \
-            --jq '.[] | select((.author.login // "") != "dependabot[bot]") | "\(.sha) author=\(.author.login // "unknown")"')"
+            --jq '.[]
+              | select(.author.login != "dependabot[bot]" or .committer.login != "web-flow" or .commit.verification.verified != true)
+              | "\(.sha) author=\(.author.login // "unknown") committer=\(.committer.login // "unknown") verified=\(.commit.verification.verified)"')"
           if [[ -n "$non_dependabot_commits" ]]; then
             echo "Dependabot auto-merge refused: PR contains non-Dependabot commits."
             echo "$non_dependabot_commits"
@@ -58,22 +51,104 @@ jobs:
             echo "$disallowed_files"
             exit 1
           fi
+
+          # Re-running an old run keeps Dependabot's privileges, so make sure
+          # what was just checked is still the commit Dependabot pushed.
+          head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .head.sha)"
+          if [[ "$head_sha" != "$PR_HEAD_SHA" ]]; then
+            echo "Dependabot auto-merge refused: the branch has moved to $head_sha since this run started."
+            exit 1
+          fi
         env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Every dependency in the PR has to qualify on its own:
+      #   - @cosborn2/ui: stable patch releases only.
+      #   - anything else: a minor or patch update, or a base image whose tag
+      #     stays the same and only its digest moves (a rebuild of that tag).
+      # A digest refresh is read from the Dockerfile diff. Dependabot gives it
+      # no update type, and fetch-metadata then compares the old digest with
+      # the tag and calls it a major, which would hold back the whole PR.
+      # A Dockerfile may change in nothing but its image versions.
+      - name: Decide whether the update may merge itself
+        id: policy
+        run: |
+          set -euo pipefail
+          dockerfile_lines="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
+            --jq '.[] | select(.filename | test("(^|/)Dockerfile$")) | .patch // "+(no diff)" | split("\n")[] | select(test("^[-+]"))')"
+          held="$(jq -r --arg lines "$dockerfile_lines" '
+            ($lines | split("\n")) as $lines
+            | def stable: (. // "") | test("^[0-9]+[.][0-9]+[.][0-9]+$");
+              # The image references one side of the diff has for this
+              # dependency, as {tag, digest}.
+              def refs($sign): .dependencyName as $name
+                | [ $lines[] | select(startswith($sign)) | .[1:]
+                    | capture("^(FROM +(--[^ ]+ +)*|(COPY|ADD) +(--[^ ]+ +)*--from=)(?<tag>[^ @]+)(@(?<digest>[^ ]+))?")
+                    | select(.tag | split(":")[0] | . == $name or endswith("/" + $name)) ];
+              def digest_only: .packageEcosystem == "docker"
+                and (refs("-") | length > 0)
+                and (refs("-") | map(.tag)) == (refs("+") | map(.tag))
+                and all(refs("-", "+")[]; .digest != null);
+              # One side of the diff with each tag and digest cut to ":", so a
+              # stage name that gains one (and turns into an image) differs.
+              def without_versions($sign): [ $lines[] | select(startswith($sign)) | .[1:]
+                | sub("^(?<image>(FROM +(--[^ ]+ +)*|(COPY|ADD) +(--[^ ]+ +)*--from=)[^ :@]+(:[0-9]+/[^ :@]+)?)(:[^ /@]+(@[^ /]+)?|@[^ /]+)(?<rest> |\\r?$)"; .image + ":" + .rest) ];
+              def may_merge:
+                if .dependencyName == "@cosborn2/ui" then
+                  .updateType == "version-update:semver-patch"
+                  and (.prevVersion | stable) and (.newVersion | stable)
+                else
+                  .updateType == "version-update:semver-minor"
+                  or .updateType == "version-update:semver-patch"
+                  or digest_only
+                end;
+              if type != "array" then error("Expected dependency metadata array")
+              elif length == 0 then error("Missing dependency metadata")
+              elif any(.[]; (.dependencyName | type) != "string") then error("Missing dependency name")
+              else [ .[] | select(may_merge | not)
+                     | "\(.dependencyName) (\(.updateType | ltrimstr("version-update:") | if . == "" then "unclassified" else . end))" ]
+                + [ select(without_versions("-") != without_versions("+")) | "a Dockerfile change beyond image versions" ]
+                | unique | join(", ")
+              end
+          ' <<< "$UPDATED_DEPENDENCIES")"
+          # template-only
+          # Other apps run the published proxy image, so a person looks at it.
+          proxy_files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
+            --jq '.[].filename | select(startswith("infra/proxy/"))')"
+          if [[ -n "$proxy_files" ]]; then
+            held="${held:+$held, }the published proxy image"
+          fi
+          # /template-only
+          if [[ -z "$held" ]]; then
+            echo "allow=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allow=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Left for review::Not merged automatically: $held"
+          fi
+        env:
+          UPDATED_DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Approve PR
-        if: steps.ui-policy.outputs.allow_automerge == 'true' && (steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch')
+        if: steps.policy.outputs.allow == 'true'
         # Approve with a PAT, not GITHUB_TOKEN: github-actions[bot] approvals
         # fail when "Allow GitHub Actions to create and approve pull requests"
         # is disabled and may not satisfy branch protection review requirements.
-        run: gh pr review --approve "$PR_URL"
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error title=DEPENDABOT_AUTOMERGE_PAT is not set::Add it under Settings -> Secrets and variables -> Dependabot (not Actions). See DEPLOYMENT.md. Until then this PR waits for a manual review."
+            exit 1
+          fi
+          gh pr review --approve "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.DEPENDABOT_AUTOMERGE_PAT }}
 
-      - name: Auto-merge minor and patch updates
-        if: steps.ui-policy.outputs.allow_automerge == 'true' && (steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch')
+      - name: Auto-merge the update
+        if: steps.policy.outputs.allow == 'true'
         # Keep the squash body controlled so upstream release notes cannot
         # inject commit directives like [skip ci] into main.
         #

@@ -68,7 +68,8 @@ const EXCLUDE_ANYWHERE_DIRS = new Set([
   ".next",
   "dist",
 ]);
-const EXCLUDE_FILES = new Set([".env.local"]);
+// SECURITY.md tells people where to report problems in the template itself.
+const EXCLUDE_FILES = new Set([".env.local", "SECURITY.md"]);
 
 export async function copyTemplate(templateDir: string, dest: string) {
   await cp(templateDir, dest, {
@@ -193,6 +194,7 @@ const REPLACEMENT_FILES = [
   // prune/--filter targets, etc.) must be listed here, or the scaffolded
   // project keeps a dangling @app/ reference after the packages are renamed
   // to the new scope.
+  "apps/api/src/index.ts",
   "apps/api/src/__tests__/change-email.test.ts",
   "apps/api/src/lib/auth.ts",
   "apps/api/src/lib/avatar.ts",

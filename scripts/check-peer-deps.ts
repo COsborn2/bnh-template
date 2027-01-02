@@ -70,11 +70,25 @@ for (const appName of readdirSync(appsDir)) {
 // ---------------------------------------------------------------------------
 
 /**
- * Deliberately accepted mismatches, keyed `"<package>><peer>"`, each with the
- * reason it is safe. Prefer pinning the peer back inside the range (and a
- * Dependabot ignore rule to keep it there) over adding an entry.
+ * Deliberately accepted mismatches, keyed `"<package>><peer>"`: the peer
+ * versions accepted beyond the declared range, and why they are safe. Prefer
+ * pinning the peer back inside the range (and a Dependabot ignore rule to keep
+ * it there) over adding an entry.
  */
-const ACCEPTED_PEER_MISMATCHES: Record<string, string> = {};
+const ESLINT_10 = {
+  versions: "^10.0.0",
+  reason:
+    "eslint-config-next supports ESLint 10 and loads this plugin with it; " +
+    "the plugin has not widened its peer range yet",
+};
+const ACCEPTED_PEER_MISMATCHES: Record<
+  string,
+  { versions: string; reason: string }
+> = {
+  "eslint-plugin-import>eslint": ESLINT_10,
+  "eslint-plugin-jsx-a11y>eslint": ESLINT_10,
+  "eslint-plugin-react>eslint": ESLINT_10,
+};
 
 interface PackageJson {
   name: string;
@@ -122,6 +136,7 @@ const workspaceDirSet = new Set(workspaceDirs);
 
 const visited = new Set<string>();
 const mismatches = new Map<string, string>();
+const acceptedInUse = new Set<string>();
 
 for (const workspaceDir of workspaceDirs) {
   const workspace = readPackageJson(workspaceDir);
@@ -156,7 +171,6 @@ for (const workspaceDir of workspaceDirs) {
       const optional = pkg.peerDependenciesMeta?.[peer]?.optional === true;
       const peerDir = resolvePackageDir(peer, dir);
       const key = `${pkg.name}>${peer}`;
-      if (key in ACCEPTED_PEER_MISMATCHES) continue;
 
       if (!peerDir) {
         if (!optional) {
@@ -173,6 +187,11 @@ for (const workspaceDir of workspaceDirs) {
         isSemverRange(range) &&
         !Bun.semver.satisfies(got, range)
       ) {
+        const accepted = ACCEPTED_PEER_MISMATCHES[key];
+        if (accepted && Bun.semver.satisfies(got, accepted.versions)) {
+          acceptedInUse.add(key);
+          continue;
+        }
         mismatches.set(
           `${key}@${got}`,
           `${pkg.name}@${pkg.version} supports ${peer} ${range} but gets ${got} (via ${via})`,
@@ -207,8 +226,14 @@ if (mismatches.size > 0) {
   failed = true;
 }
 
-for (const key of Object.keys(ACCEPTED_PEER_MISMATCHES)) {
-  console.log(`Accepted peer mismatch ${key}: ${ACCEPTED_PEER_MISMATCHES[key]}`);
+for (const [key, { versions, reason }] of Object.entries(
+  ACCEPTED_PEER_MISMATCHES,
+)) {
+  console.log(
+    acceptedInUse.has(key)
+      ? `Accepted peer mismatch ${key} ${versions}: ${reason}.`
+      : `Accepted peer mismatch ${key} no longer occurs; delete its entry.`,
+  );
 }
 
 if (failed) {

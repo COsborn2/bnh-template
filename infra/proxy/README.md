@@ -4,6 +4,8 @@ Caddy reverse proxy that routes traffic to the web and API services. Includes a 
 
 This directory exists only in the template repo. The proxy is fully generic — every behavior is driven by env vars (`API_URL`, `WEB_URL`, `WS_URL`, `APP_NAME` for the loading-page title) — so scaffolded apps do not carry this source; they run the image this repo publishes to `ghcr.io/cosborn2/bnh-template/proxy` (`:latest` recommended). Changes merged here reach consumers when they redeploy their `proxy` service.
 
+That makes this directory part of every consumer's trust boundary: the proxy sees their visitors' passwords and session cookies. Dependabot therefore never merges its base image by itself, and CI publishes `:latest` only after `smoke-test.sh` has started the image and checked what it answers and logs.
+
 Maintainer note: the GHCR `proxy` package must stay **public** so consumers' Railway projects can pull it without credentials.
 
 ## How It Works
@@ -19,6 +21,7 @@ Maintainer note: the GHCR `proxy` package must stay **public** so consumers' Rai
 
 - Common scanner noise and direct static utility paths such as `robots.txt` and the proxy-served `favicon.ico` are skipped in access logs.
 - Proxied requests keep their access logs and include a lightweight `route` label so it is easier to distinguish `api`, `ws`, `web`, and startup-fallback traffic in Railway logs.
+- No log line, access or error, carries a URL's query string, a password-reset link's token or request headers: they can hold credentials and email addresses.
 - Remaining access log entries are trimmed down by dropping verbose request/response header objects while keeping a compact `client_ip` field (Caddy's resolved real client IP) plus the raw `x_forwarded_for` / `x_real_ip` header values for debugging the trust chain.
 
 ## Client IP Trust
@@ -57,7 +60,7 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:8080
 curl -s http://localhost:8080/api/test
 ```
 
-`Ctrl+C` to stop the container.
+`Ctrl+C` to stop the container. `./smoke-test.sh app-proxy-test` runs the checks CI makes.
 
 ## Files
 
@@ -66,3 +69,4 @@ curl -s http://localhost:8080/api/test
 | `Caddyfile` | Caddy config with routing and `handle_errors` |
 | `Dockerfile` | Container image (caddy:2-alpine + config + loading page) |
 | `loading.html` | Cold-start loading page served while upstreams are unreachable |
+| `smoke-test.sh` | Starts an image with nothing behind it and checks its answers and logs |

@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { renderWithRouter } from "@/test/router-stub";
 import { mockNextNavigation } from "@/test/page-mocks";
 
@@ -12,12 +12,8 @@ const settled: LiveSession = { data: null, isPending: false, error: null };
 let session = loading;
 
 mockNextNavigation("/admin/users");
-// mockAuthClient's export list, with the session each test sets. Module mocks
-// are process-wide, so later files get its still-loading session back.
+// mockAuthClient's export list, with the session each test sets.
 mock.module("@/lib/auth-client", () => ({ authClient: {}, useSession: () => session }));
-afterAll(() => {
-  session = loading;
-});
 
 const { default: AdminLayout } = await import("./layout");
 

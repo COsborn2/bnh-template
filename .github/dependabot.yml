@@ -23,6 +23,10 @@ updates:
         versions: [">=1.10.0"]
       - dependency-name: "@opentelemetry/*"
         versions: [">=3.0.0", ">=0.300.0 <1.0.0"]
+      # Pin typescript-6x: TypeScript 7 has no compiler API that
+      # typescript-eslint can use, so ESLint fails to load with it.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
     # Three groups, so a week's updates arrive as about three PRs. A package
     # joins the first group it matches, so order matters. Majors outside
     # opentelemetry match no group and each get their own PR.
@@ -86,9 +90,6 @@ updates:
     # here, so a glob keeps a new app's image from staying on an old base.
     directories:
       - "/apps/*"
-      # template-only
-      - "/infra/proxy"
-      # /template-only
     # Weekly, like the package updates above.
     schedule:
       interval: "weekly"
@@ -101,3 +102,14 @@ updates:
     # Same delay as package updates.
     cooldown:
       default-days: 4
+  # template-only
+  # The proxy image on its own: other apps run it, so its updates wait for a
+  # review (dependabot-automerge.yml) and must not hold back the images above.
+  - package-ecosystem: "docker"
+    directory: "/infra/proxy"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 4
+  # /template-only

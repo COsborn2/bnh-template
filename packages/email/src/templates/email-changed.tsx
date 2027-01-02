@@ -1,4 +1,4 @@
-import { Text, Section } from "@react-email/components";
+import { Text, Section } from "react-email";
 import { emailStyles, Layout } from "./layout.js";
 
 interface EmailChangedEmailProps {

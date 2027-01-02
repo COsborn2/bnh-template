@@ -42,6 +42,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../../"),
   ...(allowedDevOrigins?.length ? { allowedDevOrigins } : {}),
+  // Off: the reminders tell coding agents to run `npx next@canary upgrade`.
+  // Next updates arrive through Dependabot, after the release-age wait.
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {
