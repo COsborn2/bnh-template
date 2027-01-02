@@ -13,7 +13,7 @@
   "dependencies": {
     "@app/shared": "workspace:*",
     "@better-auth/passkey": "^1.7.32",
-    "@cosborn2/ui": "0.4.26",
+    "@cosborn2/ui": "0.4.38",
     "@marsidev/react-turnstile": "^1.6.3",
     "@opentelemetry/api": "~1.9.1",
     "@opentelemetry/api-logs": "^0.223.2",
