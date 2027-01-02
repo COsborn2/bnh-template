@@ -33,7 +33,9 @@ expect 403 /api/ws/events
 expect 503 /api/health "Service is starting up"
 expect 502 "/auth/reset-password?token=secret-query" "<html"
 expect 503 "/api/auth/reset-password/secret-path?callbackURL=secret-query"
+expect 503 "/API/auth/Reset-Password//secret-path"
 
+sleep 1 # Docker collects the last lines on its own time
 logs="$(docker logs "$container" 2>&1)"
 [[ "$logs" == *'"uri":"/api/auth/reset-password/"'* ]] || fail "the reset link's request was not logged"
 [[ "$logs" != *secret-* ]] || fail "a credential reached the logs"

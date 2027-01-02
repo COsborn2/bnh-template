@@ -403,7 +403,7 @@ To create and install it:
 
 1. Sign in as the account that owns the repository (for an organization's repository, a member with write access). It will appear as the approver and merger.
 2. Open GitHub `Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens -> Generate new token`.
-3. Name it (for example `myapp-dependabot-automerge`) and pick an expiration you are comfortable renewing. Under **Repository access**, choose **Only select repositories** and this repository. Under **Permissions**, give **Contents** and **Pull requests** read and write access. Generate it and copy the value.
+3. Name it (for example `myapp-dependabot-automerge`) and pick an expiration you are comfortable renewing. Under **Resource owner**, choose the account or organization that owns the repository (an organization may have to approve the token before it works). Under **Repository access**, choose **Only select repositories** and this repository. Under **Permissions**, give **Contents** and **Pull requests** read and write access. Generate it and copy the value.
 4. In the repo: `Settings -> Secrets and variables -> Dependabot -> New repository secret`, name it `DEPENDABOT_AUTOMERGE_PAT`, and paste the token. It has to be a **Dependabot** secret: workflow runs that Dependabot starts can't read Actions secrets.
 5. Under `Settings -> General -> Pull Requests`, turn on **Allow auto-merge**. New repositories have it off.
 
@@ -411,7 +411,7 @@ Don't use a classic token of your own: its `repo` scope reaches every repository
 
 When the token expires, the `automerge` check fails on the next Dependabot PR. Replace the secret, then re-run the check.
 
-Unlike `RAILWAY_TOKEN`, this secret is deliberately **repository-level**: the auto-merge workflow never passes through the `production` environment gate. The workflow itself limits the blast radius — it runs only for Dependabot's own PRs, refuses ones with a commit GitHub didn't sign for Dependabot or with files beyond package manifests, the lockfile and Dockerfiles, and merges only minor, patch and digest updates.
+Unlike `RAILWAY_TOKEN`, this secret is deliberately **repository-level**: the auto-merge workflow never passes through the `production` environment gate. The workflow itself limits the blast radius — it runs only for Dependabot's own PRs, refuses ones with a commit that isn't authored by Dependabot and signed by GitHub, or with files beyond package manifests, the lockfile and Dockerfiles, and merges only minor, patch and digest updates.
 
 No secret is needed for GHCR — the workflow pushes images with the built-in `GITHUB_TOKEN` (`packages: write`).
 
@@ -472,7 +472,7 @@ Concurrency is deploy-safe: pull-request runs cancel superseded runs, but every 
 
 The `cron` service is optional: the deploy script looks it up in the Railway project by name and skips it with a log notice when it does not exist, so projects without the cron service are unaffected. Once you create a `cron` service in Railway (Step 12), deploys pick it up automatically — no configuration needed.
 
-Because CI explicitly pins and deploys the service source image, Railway image auto-updates are optional in this setup. Keeping them enabled is harmless, but CI no longer depends on Railway's image polling cadence.
+Because CI explicitly pins and deploys the source image of `web`, `api`, `ws`, `migrate` and `cron`, Railway image auto-updates are optional for them. Keeping them enabled is harmless, but CI no longer depends on Railway's image polling cadence. Keep them off for `proxy` (see Step 3).
 
 ### Redeploy All Services (manual runbook)
 

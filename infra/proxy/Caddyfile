@@ -3,7 +3,7 @@
 # or an OAuth code. The one token in a path, a password-reset link's, is cut.
 (log_format) {
 	format filter {
-		request>uri regexp "(/api/auth/reset-password/)[^/?]+|\?.*" "${1}"
+		request>uri regexp "(?i)(/reset-password/)[^?]*|\?.*" "${1}"
 		request>headers delete
 		request>remote_port delete
 		request>tls delete

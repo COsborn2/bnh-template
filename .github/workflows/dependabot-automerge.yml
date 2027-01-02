@@ -30,8 +30,10 @@ jobs:
         id: verify
         run: |
           set -euo pipefail
-          # Anyone who can push can write Dependabot's name on a commit. Only
-          # GitHub can sign one as itself, which it does for Dependabot's.
+          # Anyone who can push can write Dependabot's name on a commit, so it
+          # also has to carry GitHub's own signature. A squash merge of a
+          # Dependabot PR is signed the same way, so the job's actor check and
+          # the head check below still matter.
           non_dependabot_commits="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" \
             --jq '.[]
               | select(.author.login != "dependabot[bot]" or .committer.login != "web-flow" or .commit.verification.verified != true)
@@ -83,15 +85,16 @@ jobs:
               # dependency, as {tag, digest}.
               def refs($sign): .dependencyName as $name
                 | [ $lines[] | select(startswith($sign)) | .[1:]
-                    | capture("(^FROM +(--[^ ]+ +)*|--from=)(?<tag>[^ @]+)(@(?<digest>[^ ]+))?")
+                    | capture("^(FROM +(--[^ ]+ +)*|(COPY|ADD) +(--[^ ]+ +)*--from=)(?<tag>[^ @]+)(@(?<digest>[^ ]+))?")
                     | select(.tag | split(":")[0] | . == $name or endswith("/" + $name)) ];
               def digest_only: .packageEcosystem == "docker"
                 and (refs("-") | length > 0)
                 and (refs("-") | map(.tag)) == (refs("+") | map(.tag))
                 and all(refs("-", "+")[]; .digest != null);
-              # One side of the diff with the tags and digests taken out.
+              # One side of the diff with each tag and digest cut to ":", so a
+              # stage name that gains one (and turns into an image) differs.
               def without_versions($sign): [ $lines[] | select(startswith($sign)) | .[1:]
-                | sub("(?<image>(^FROM +(--[^ ]+ +)*|--from=)[^ :@]+(:[0-9]+/[^ :@]+)?)(:[^ @]+)?(@[^ ]+)?"; .image) ];
+                | sub("^(?<image>(FROM +(--[^ ]+ +)*|(COPY|ADD) +(--[^ ]+ +)*--from=)[^ :@]+(:[0-9]+/[^ :@]+)?)(:[^ /@]+(@[^ /]+)?|@[^ /]+)(?<rest> |\\r?$)"; .image + ":" + .rest) ];
               def may_merge:
                 if .dependencyName == "@cosborn2/ui" then
                   .updateType == "version-update:semver-patch"

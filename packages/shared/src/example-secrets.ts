@@ -10,7 +10,8 @@ const EXAMPLE_SECRETS = new Set([
 /**
  * Stops a production service from starting on a secret copied from the docs:
  * with BETTER_AUTH_SECRET anyone could forge a session, with WS_API_SECRET
- * call the internal WebSocket routes.
+ * call the internal WebSocket routes. Built bundles, which every image runs,
+ * always refuse: `bun build --production` fixes NODE_ENV to production.
  */
 export function refuseExampleSecrets(secrets: Record<string, string | undefined>) {
   if (process.env.NODE_ENV !== "production") return;

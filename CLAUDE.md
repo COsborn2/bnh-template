@@ -80,7 +80,7 @@ by environment variables.
   `loggablePath`, and never log an emailed link, its token or an email address.<!-- template-only -->
   The proxy's logs keep to this too (`log_format` in `infra/proxy/Caddyfile`).<!-- /template-only -->
 - A secret's example value (`.env.example`, DEPLOYMENT.md) also goes in `EXAMPLE_SECRETS`
-  (`packages/shared/src/example-secrets.ts`), which services refuse in production.
+  (`packages/shared/src/example-secrets.ts`), which built services always refuse.
 - Verifying an address signs nobody in (`autoSignInAfterVerification: false`): anyone
   can register someone else's address, so its link lands on sign-in. Keep it that way,
   with `revokeSessionsOnPasswordReset`.
