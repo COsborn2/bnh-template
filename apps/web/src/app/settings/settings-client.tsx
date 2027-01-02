@@ -3,16 +3,19 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
+import { sessionState } from "@/lib/session-state";
 import type { SessionUser } from "@/lib/session-user";
 import { SettingsCard, SettingsCardHeader } from "@cosborn2/ui/settings";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { sectionNeedsAccounts, type SettingsSectionId } from "./settings-user";
 import type { LinkedAccount } from "./_components/linked-accounts";
+import type { PasskeyInfo } from "./_components/passkeys";
 import type { Avatar } from "@/stores/avatar";
 import { PageLoading } from "@/components/ui/page-loading";
 import { ProfileSection } from "./_components/profile-section";
 import { EmailSection } from "./_components/email-section";
 import { PasswordSection } from "./_components/password-section";
+import { PasskeysSection } from "./_components/passkeys-section";
 import { ConnectedAccountsSection } from "./_components/connected-accounts-section";
 import { DeleteAccountSection } from "./_components/delete-account-section";
 import { useAccounts } from "./_components/use-accounts";
@@ -27,6 +30,8 @@ interface SettingsClientProps {
   initialAccounts: LinkedAccount[] | null;
   /** The viewer's avatar, prefetched for the profile section; null otherwise. */
   initialAvatar: Avatar | null;
+  /** The viewer's passkeys, prefetched for their section; null otherwise. */
+  initialPasskeys: PasskeyInfo[] | null;
   section: SettingsSectionId;
 }
 
@@ -34,34 +39,35 @@ export function SettingsClient({
   initialUser,
   initialAccounts,
   initialAvatar,
+  initialPasskeys,
   section,
 }: SettingsClientProps) {
   const router = useRouter();
-  const { data: session, isPending } = useSession();
+  const session = useSession();
   // Shared by the password, connected-accounts and delete sections — all
   // need to know whether a credential account exists.
   const accounts = useAccounts(initialAccounts, sectionNeedsAccounts(section));
 
-  // If the session dies (or the user signs out) after the server render,
-  // bounce to login — same behaviour as the old client-only page.
+  // If the session ends (or the user signs out) after the server render,
+  // bounce to login. A failed session fetch keeps the server's user.
+  const signedOut = sessionState(session) === "signed-out";
   useEffect(() => {
-    if (!isPending && !session) {
-      router.replace("/auth/login");
-    }
-  }, [isPending, session, router]);
+    if (signedOut) router.replace("/auth/login");
+  }, [signedOut, router]);
 
   // Signed out after SSR: show the (CSS-delayed) pulse while the redirect
   // above lands rather than stale settings.
-  if (!isPending && !session) {
+  if (signedOut) {
     return <PageLoading />;
   }
 
-  const user: SessionUser = session?.user ?? initialUser;
+  const user: SessionUser = session.data?.user ?? initialUser;
 
   return (
     <div className="flex flex-col gap-4 animate-fade-up">
       {section === "profile" && <><ProfileSection user={user} initialAvatar={initialAvatar} /><EmailSection user={user} /></>}
       {section === "password" && <PasswordSection hasPassword={accounts.hasPassword} onPasswordSet={accounts.refetch} />}
+      {section === "passkeys" && <PasskeysSection initialPasskeys={initialPasskeys} />}
       {section === "connections" && <ConnectedAccountsSection accounts={accounts.list} loadError={accounts.error || undefined} onAccountsChange={accounts.refetch} />}
       {section === "appearance" && (
         <SettingsCard>

@@ -21,7 +21,14 @@
       "passThroughEnv": ["DATABASE_URL"]
     },
     "db:seed": {
-      "cache": false
+      "cache": false,
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "ALLOW_SEED",
+        "SEED_USER_PASSWORD",
+        "NODE_ENV",
+        "RAILWAY_ENVIRONMENT_NAME"
+      ]
     },
     "test": {
       "dependsOn": ["^build"],

@@ -4,6 +4,8 @@ import { renderToString } from "react-dom/server";
 import { ConnectedAccountsSection } from "./connected-accounts-section";
 import { DeleteAccountSection } from "./delete-account-section";
 import { EmailSection } from "./email-section";
+import { PasskeysSection } from "./passkeys-section";
+import { describePasskey, toPasskeys } from "./passkeys";
 import { PasswordSection } from "./password-section";
 
 /** renderToString, minus React's SSR comment markers so toContain works. */
@@ -46,6 +48,57 @@ describe("PasswordSection", () => {
     );
     expect(html).toContain("Set a password");
     expect(html).not.toContain("Current password");
+  });
+});
+
+describe("PasskeysSection", () => {
+  test("shows a skeleton, not an empty list, until the passkeys arrive", () => {
+    const html = rts(<PasskeysSection initialPasskeys={null} />);
+    expect(html).toContain("bnh-skeleton");
+    expect(html).not.toContain("No passkeys yet");
+    expect(html).toContain("Add a passkey");
+  });
+
+  test("invites adding the first passkey", () => {
+    const html = rts(<PasskeysSection initialPasskeys={[]} />);
+    expect(html).toContain("No passkeys yet");
+    expect(html).toContain("Passkey name (optional)");
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Add a passkey<\/button>/);
+    expect(html).not.toContain("bnh-skeleton");
+  });
+
+  test("lists each passkey; an unnamed one still gets a label", () => {
+    const html = rts(
+      <PasskeysSection
+        initialPasskeys={toPasskeys([
+          { id: "p1", name: "Work laptop", createdAt: "2026-11-22T10:00:00.000Z", backedUp: true },
+          { id: "p2", name: "  ", createdAt: null, backedUp: false },
+        ])}
+      />,
+    );
+    expect(html).toContain("Work laptop");
+    expect(html).toContain("Added Nov 22, 2026 · Synced");
+    expect(html).toContain(">Passkey<");
+    expect(html).toContain(">One device<");
+    expect(html).not.toContain("No passkeys yet");
+    // Removing asks first, and the sign-in-again prompt waits for a refusal.
+    expect(html).not.toContain("Remove this passkey?");
+    expect(html).not.toContain("Sign in again");
+  });
+});
+
+describe("toPasskeys and describePasskey", () => {
+  test("keeps only what the section shows, whichever way the date came", () => {
+    const row = { id: "p1", name: " Phone ", backedUp: true, publicKey: "pk", userId: "u1" };
+    const expected = [{ id: "p1", name: "Phone", createdAt: "2026-01-01T00:30:00.000Z", backedUp: true }];
+    expect(toPasskeys([{ ...row, createdAt: "2026-01-01T00:30:00.000Z" }])).toEqual(expected);
+    expect(toPasskeys([{ ...row, createdAt: new Date("2026-01-01T00:30:00.000Z") }])).toEqual(expected);
+  });
+
+  test("formats the date in UTC so server and browser agree, and skips an unreadable one", () => {
+    expect(describePasskey({ createdAt: "2026-01-01T00:30:00.000Z", backedUp: false })).toBe("Added Jan 1, 2026 · One device");
+    expect(describePasskey({ createdAt: null, backedUp: true })).toBe("Synced");
+    expect(describePasskey({ createdAt: "not a date", backedUp: true })).toBe("Synced");
   });
 });
 

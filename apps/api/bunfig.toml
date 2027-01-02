@@ -1,2 +1,4 @@
+# The network guard first: tests may only reach this machine
+# (packages/test-support/src/network-guard.ts).
 [test]
-preload = ["./src/test-preload.ts"]
+preload = ["@app/test-support/preload", "./src/test-preload.ts"]

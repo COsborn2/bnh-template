@@ -1,4 +1,4 @@
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { payloadTooLarge } from "../lib/errors.js";
 
 // Rejects a request based on its Content-Length header before any body bytes
@@ -11,7 +11,7 @@ import { payloadTooLarge } from "../lib/errors.js";
 // isn't the first thing standing between an attacker and an allocated
 // JSON.parse buffer.
 export function maxBodySize(limitBytes: number) {
-  return createMiddleware(async (c, next) => {
+  return defineMiddleware(async (c, next) => {
     const method = c.req.method;
     if (method === "GET" || method === "HEAD" || method === "DELETE") {
       return next();

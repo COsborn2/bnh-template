@@ -5,6 +5,7 @@ import { SettingsCard, SettingsCardHeader } from "@cosborn2/ui/settings";
 import { useEffect, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import { Pencil } from "lucide-react";
+import { MAX_NAME_LENGTH } from "@app/shared";
 import { authClient } from "@/lib/auth-client";
 import { UserAvatar } from "@/components/avatar/user-avatar";
 import { useAvatarStore, type Avatar } from "@/stores/avatar";
@@ -155,6 +156,7 @@ export function ProfileSection({ user, initialAvatar = null }: ProfileSectionPro
         <Input
           label="Name"
           value={name}
+          maxLength={MAX_NAME_LENGTH}
           onChange={(e) => setName(e.target.value)}
           required
         />

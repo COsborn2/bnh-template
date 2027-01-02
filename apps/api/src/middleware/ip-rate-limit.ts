@@ -1,4 +1,4 @@
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import {
   consumePublicEndpointLimit,
   rateLimitedOr429,
@@ -46,7 +46,7 @@ function extractClientIp(
  *   app.post("/api/feedback", publicEndpointRateLimit, handler);
  */
 export function ipRateLimit(consume: (ip: string) => Promise<void>) {
-  return createMiddleware(async (c, next) => {
+  return defineMiddleware(async (c, next) => {
     // Under Bun.serve, the server instance is passed as fetch's second
     // argument, which Hono surfaces as `c.env`.
     const server = c.env as BunServerLike | undefined;

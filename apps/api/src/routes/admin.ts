@@ -3,6 +3,7 @@ import { and, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { db, schema } from "@app/db";
 import { requireAuth, type AuthUser } from "../middleware/auth.js";
 import { forbidden } from "../lib/errors.js";
+import { containsPattern } from "../lib/like.js";
 import { readEnumParam, readPagination } from "../lib/pagination.js";
 
 export const adminRoutes = new Hono<{
@@ -40,7 +41,7 @@ adminRoutes.get("/users", requireAuth, async (c) => {
 
   const filters: SQL[] = [];
   if (search) {
-    const pattern = `%${search}%`;
+    const pattern = containsPattern(search);
     const searchFilter = or(
       ilike(schema.user.name, pattern),
       ilike(schema.user.email, pattern),

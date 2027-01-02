@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { unauthorized } from "../lib/errors.js";
 import { auth } from "../lib/auth.js";
 
@@ -85,7 +85,7 @@ export function forwardSessionCookies(c: Context, setCookies: string[]): void {
  *     ...
  *   });
  */
-export const requireAuth = createMiddleware<{
+export const requireAuth = defineMiddleware<{
   Variables: { auth: AuthUser };
 }>(async (c, next) => {
   const { user: authUser, setCookies } = await resolveAuthSession(c.req.raw);
@@ -103,7 +103,7 @@ export const requireAuth = createMiddleware<{
  * `c.var.auth` to the user or null, for routes that behave differently for
  * signed-in users.
  */
-export const optionalAuth = createMiddleware<{
+export const optionalAuth = defineMiddleware<{
   Variables: { auth: AuthUser | null };
 }>(async (c, next) => {
   const { user: authUser, setCookies } = await resolveAuthSession(c.req.raw);

@@ -1,0 +1,97 @@
+# Dependency pins: every hold that keeps a dependency off a newer version,
+# with why it exists, when it can go, and how to lift it.
+#
+# A hold is a Dependabot `ignore` rule (.github/dependabot.yml) or a root
+# package.json `overrides`/`resolutions` entry. Each one must be claimed by
+# exactly one pin here; `bun scripts/dependency-pins.ts check` (CI Lint) fails
+# otherwise, and when a pin claims a hold that no longer exists.
+#
+# The weekly Dependency Pins workflow (.github/workflows/dependency-pins.yml)
+# evaluates every pin's `ready-when` and opens one issue per pin once all of its
+# conditions hold, quoting `reason` and `lift`. Lift the pin and delete its
+# entry in the same PR. To keep a pin longer, say why in `reason` and tighten
+# `ready-when`: a changed condition gets a new issue once it holds.
+#
+# Conditions (all must hold):
+#   latest-satisfies       {package, range}: the npm `latest` of package
+#                          satisfies range.
+#   peers-accept-latest    {package, peers}: the npm `latest` of package
+#                          declares peer ranges that accept the `latest` of
+#                          every peer whose name matches the `peers` glob
+#                          (a peer it no longer declares counts as accepted).
+#   resolves-without-override {package, range, single-version?}: with the
+#                          pin's override of package removed, re-resolving
+#                          bun.lock gives only versions in range (and only one
+#                          version when single-version is true).
+#
+# Run locally: bun scripts/dependency-pins.ts ready
+
+pins:
+  - id: opentelemetry-2x
+    holds:
+      dependabot-ignore: ["@opentelemetry/api", "@opentelemetry/*"]
+    reason: >-
+      @vercel/otel (apps/web) supports only the OpenTelemetry 2.x family: its
+      peers stop at the 2.x SDK packages (<3.0.0) and the 0.2xx experimental
+      ones (<0.300.0). The 3.x family peers on @opentelemetry/api 1.10, which
+      the 2.x trace SDK (sdk-trace-base/-node, <1.10) rejects, and deprecates
+      that SDK for @opentelemetry/sdk-trace. Taking the 3.x line piecemeal runs
+      packages against peers outside their ranges, which
+      scripts/check-peer-deps.ts fails CI on.
+    ready-when:
+      - type: peers-accept-latest
+        package: "@vercel/otel"
+        peers: "@opentelemetry/*"
+    lift: |-
+      1. In one PR, move the whole family: `@opentelemetry/api` to `~1.10`, the
+         3.x packages and the 0.3xx experimental ones in packages/otel,
+         apps/api and apps/web, and @vercel/otel to the release that accepts
+         them.
+      2. In packages/otel/src/init.ts, replace sdk-trace-base/sdk-trace-node
+         with @opentelemetry/sdk-trace (BasicTracerProvider; register the
+         context manager and propagator explicitly).
+      3. Delete both @opentelemetry ignore rules from .github/dependabot.yml,
+         this entry, and the OpenTelemetry note in CLAUDE.md.
+      4. Run `bun scripts/check-peer-deps.ts`, then confirm apps/api and
+         apps/web still export traces.
+
+  - id: cosborn2-ui-pre-1.0
+    holds:
+      dependabot-ignore: ["@cosborn2/ui"]
+    reason: >-
+      Before 1.0, @cosborn2/ui minor releases may break callers, so they are
+      adopted deliberately; Dependabot takes its patch releases only (and
+      dependabot-automerge.yml merges stable UI patches).
+    ready-when:
+      - type: latest-satisfies
+        package: "@cosborn2/ui"
+        range: ">=1.0.0"
+    lift: |-
+      1. Adopt 1.x in apps/web deliberately (review the UI release notes).
+      2. In .github/dependabot.yml, drop `version-update:semver-minor` from the
+         @cosborn2/ui rule. dependabot-automerge.yml still merges only UI
+         patches, so minors arrive as PRs for review.
+      3. Keep `semver-major` only if majors should stay manual, and then give
+         this entry a new reason and ready-when; otherwise delete the rule and
+         this entry.
+
+  - id: postcss-single-copy
+    holds:
+      override: ["postcss"]
+    reason: >-
+      Added for GHSA-fxqj-rqcc-2cmp (postcss, reached through
+      @tailwindcss/postcss), which Dependabot can't bump in a transitive
+      dependency. next pins postcss exactly, so without the override the tree
+      holds two copies (next's and tailwind's); the override keeps one patched
+      copy for both.
+    ready-when:
+      - type: resolves-without-override
+        package: postcss
+        range: ">=8.5.26"
+        single-version: true
+    lift: |-
+      1. Delete the `postcss` entry from `overrides` in the root package.json
+         and run `bun install`; the bun.lock diff should only drop the override.
+      2. Check that `bun.lock` resolves a single postcss version, at 8.5.26 or
+         later.
+      3. Delete this entry.

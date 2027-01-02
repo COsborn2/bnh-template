@@ -1,6 +1,9 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { loggableError } from "@app/db/errors";
+import { withoutPassword } from "./redact-url";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -15,7 +18,7 @@ const db = drizzle(client);
 try {
   console.log("Running migrations...");
 
-  const migrationsFolder = new URL("./migrations", import.meta.url).pathname;
+  const migrationsFolder = fileURLToPath(new URL("./migrations", import.meta.url));
   await migrate(db, { migrationsFolder });
 
   console.log("Migrations complete.");
@@ -25,7 +28,10 @@ try {
   const inspected =
     typeof Bun !== "undefined" ? Bun.inspect(error) : String(error);
 
-  console.error("Migration failed:", error);
+  // Not the raw error: a failed statement's detail can echo the data it
+  // tripped on ("Key (email)=(…) is duplicated"). Its code, table and
+  // constraint stay.
+  console.error("Migration failed:", loggableError(error));
 
   if (
     message.includes("ECONNREFUSED") ||
@@ -39,7 +45,8 @@ try {
     );
     console.error("  docker compose up -d postgres");
     console.error("");
-    console.error(`Current DATABASE_URL: ${connectionString}`);
+    // Deploy logs keep this line, so not the password.
+    console.error(`Current DATABASE_URL: ${withoutPassword(connectionString)}`);
   }
 
   process.exit(1);

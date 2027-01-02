@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Space_Mono } from "next/font/google";
 import "./globals.css";
 import { SITE_URL, SITE_URL_IS_CONFIGURED } from "@/lib/site";
@@ -16,17 +16,37 @@ const spaceMono = Space_Mono({ weight: ["400", "700"], subsets: ["latin"], varia
 const appName = process.env.NEXT_PUBLIC_APP_NAME || "MyApp";
 const description = "A modern full-stack web application";
 
+// Browser and installed-app chrome (Android's status bar, a desktop app's
+// title bar) takes the raised surface's colour, --bnh-bg-2 in theme.css; keep
+// these in step with it. It follows the device's light/dark setting, not the
+// in-app theme choice. manifest.json's theme_color is the light value, and
+// its background_color (the install splash) is the page's, --bnh-bg.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#36333e" },
+  ],
+};
+
 export const metadata: Metadata = {
   // Canonical production origin — resolves every relative canonical/OG URL
   // below and in per-page metadata, and lets an opengraph-image file
   // convention emit absolute og:image URLs. Only set once NEXT_PUBLIC_APP_URL
   // is configured so a localhost fallback never leaks into deployed metadata.
   ...(SITE_URL_IS_CONFIGURED ? { metadataBase: new URL(SITE_URL) } : {}),
+  applicationName: appName,
+  // The name under the icon when the site is added to an iOS home screen.
+  // `capable` is on by default and adds mobile-web-app-capable, which this
+  // doesn't ask for: how the app opens is left to manifest.json.
+  appleWebApp: { title: appName, capable: false },
   title: {
     default: appName,
     template: `%s | ${appName}`,
   },
   description,
+  // og:/twitter: title and description are left out on purpose: Next fills
+  // them from each page's own title and description, so a shared link is
+  // headed by its page, not the home page's line.
   // If you add app/opengraph-image.(png|tsx) and a page exports its own
   // openGraph/twitter, list the image there explicitly
   // (images: [{ url, width, height, alt }]) — Next merges those objects
@@ -34,13 +54,14 @@ export const metadata: Metadata = {
   openGraph: {
     siteName: appName,
     type: "website",
-    title: appName,
-    description,
+    locale: "en_US",
+    // "./" resolves to each page's own path, so og:url names the page that
+    // was shared (query string dropped). Only with metadataBase: without it
+    // the URL would be relative, which the protocol doesn't allow.
+    ...(SITE_URL_IS_CONFIGURED ? { url: "./" } : {}),
   },
   twitter: {
     card: "summary",
-    title: appName,
-    description,
   },
 };
 

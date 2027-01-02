@@ -18,10 +18,14 @@ env:
   IMAGE_PREFIX: ghcr.io/${{ github.repository }}
   REPOSITORY_URL: https://github.com/${{ github.repository }}
 
+# Every job here (and in the other workflows) runs on the runner label in the
+# CI_RUNS_ON repository variable. When it's unset (or deleted to fall back),
+# jobs run on GitHub-hosted ubuntu-latest. See "Repository variables" in
+# DEPLOYMENT.md before pointing a public repository at self-hosted runners.
 jobs:
   changes:
     name: Detect Deploy Changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     permissions:
       contents: read
       # template-only
@@ -170,7 +174,7 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
@@ -184,10 +188,13 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Check dependency pins
+        run: bun scripts/dependency-pins.ts check
+
   # template-only
   scaffold:
     name: Scaffold
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     # Guards the template's own contract: `bun create bnh` must produce an app
     # with every placeholder rewritten (bin/create.ts REPLACEMENT_FILES) that
     # installs from the template's lockfile and lints and typechecks. The
@@ -227,7 +234,7 @@ jobs:
   # /template-only
   build:
     name: Build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
@@ -245,12 +252,12 @@ jobs:
       - name: Build
         run: bun run build
 
-      - name: Check workspace peer dependencies
+      - name: Check peer dependencies
         run: bun scripts/check-peer-deps.ts
 
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
@@ -266,7 +273,7 @@ jobs:
 
   docker:
     name: Docker ${{ matrix.service }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     needs: [changes, lint, build, test]
     if: ${{ needs.changes.outputs.has_deploy_changes == 'true' }}
     environment:
@@ -420,7 +427,7 @@ jobs:
 
   railway-deploy:
     name: Deploy to Railway
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     needs: [changes, docker]
     # needs.docker.result is checked explicitly so a partially failed image
     # matrix (fail-fast: false) can never deploy an incomplete set of images.
@@ -486,7 +493,7 @@ jobs:
 
   docker-images:
     name: Docker Images
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     needs:
       - changes
       - lint

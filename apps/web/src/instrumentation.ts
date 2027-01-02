@@ -1,8 +1,20 @@
-import { registerOTel, OTLPHttpProtoTraceExporter } from "@vercel/otel";
+import { registerOTel, OTLPHttpProtoTraceExporter, type Configuration } from "@vercel/otel";
+import { RedactUrlTokensSpanProcessor } from "@/lib/trace-redact";
 
 const HONEYCOMB_TRACES_ENDPOINT = "https://api.honeycomb.io/v1/traces";
 
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME ?? "web";
+
+/**
+ * What every registration shares: the tokens in emailed links redacted from
+ * every span (Next's request span records the page URL), as the API does.
+ */
+function baseConfig(): Configuration {
+  return {
+    serviceName: SERVICE_NAME,
+    spanProcessors: [new RedactUrlTokensSpanProcessor(), "auto"],
+  };
+}
 
 // Next.js auto-loads this server-only file and calls register() once at
 // server startup. It is never bundled into client JavaScript, so reading
@@ -22,7 +34,7 @@ export function register(): void {
 
   if (!otlpEndpoint && honeycombKey) {
     registerOTel({
-      serviceName: SERVICE_NAME,
+      ...baseConfig(),
       traceExporter: new OTLPHttpProtoTraceExporter({
         url: HONEYCOMB_TRACES_ENDPOINT,
         headers: buildHoneycombHeaders(honeycombKey),
@@ -39,7 +51,7 @@ export function register(): void {
 
   // Standard OTEL_EXPORTER_OTLP_* env (local Jaeger, other collectors).
   // registerOTel reads those vars itself and propagates outgoing fetch context.
-  registerOTel({ serviceName: SERVICE_NAME });
+  registerOTel(baseConfig());
 }
 
 function buildHoneycombHeaders(apiKey: string): Record<string, string> {

@@ -4,6 +4,7 @@ import {
   text,
   timestamp,
   boolean,
+  integer,
   unique,
   index,
   jsonb,
@@ -110,6 +111,34 @@ export const verification = pgTable(
   // verification, password reset, change-email, OAuth state); without this,
   // each lookup scans the table.
   (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+// Passkeys (`passkey()` from @better-auth/passkey in apps/api/src/lib/auth.ts).
+// Field names and nullability are the plugin's own (the `schema` in its dist),
+// because the drizzle adapter looks fields up by exact name: `credentialID`
+// keeps its capitals. The one difference is that the credential id is unique,
+// where the plugin asks only for an index. Sign-in finds the passkey by
+// credential id alone, so a second row carrying another account's id would make
+// that lookup ambiguous and could lock the real owner out.
+export const passkey = pgTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull().unique(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    aaguid: text("aaguid"),
+  },
+  // Settings lists a user's passkeys; also FK-cascade support.
+  (table) => [index("passkey_user_id_idx").on(table.userId)],
 );
 
 // NOTE: better-auth rate limiting uses Redis (apps/api/src/lib/rate-limits.ts,

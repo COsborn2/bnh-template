@@ -32,11 +32,17 @@ trap cleanup EXIT
 # Clear non-running leftovers from a previous crashed run before binding the ports.
 cleanup
 
+# An image already on this machine is used as is: pulling again only checks
+# for updates, and a rate-limited registry would fail the run for nothing.
+have_image() {
+  docker image inspect "$1" >/dev/null 2>&1
+}
+
 # Both registries serve Docker Official Images. Fall back when a shared runner
 # hits an anonymous pull quota; fail if neither registry can supply the image.
 pull_test_image() {
   local image="$1"
-  if docker pull "$image"; then
+  if have_image "$image" || docker pull "$image"; then
     return
   fi
   local mirror="public.ecr.aws/docker/library/$image"

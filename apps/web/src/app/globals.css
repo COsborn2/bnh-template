@@ -483,3 +483,18 @@ a[data-pending] {
     animation: none;
   }
 }
+
+/* Admin sidebar (components/admin/admin-sidebar.tsx): beside the page it's
+   as tall as the screen, which is the part in view as a tablet's browser
+   bars come and go, so the way back stays at the bottom of it; vh where dvh
+   is unknown. */
+@layer components {
+  .app-admin-sidebar {
+    --admin-screen: 100vh;
+  }
+  @supports (height: 100dvh) {
+    .app-admin-sidebar {
+      --admin-screen: 100dvh;
+    }
+  }
+}

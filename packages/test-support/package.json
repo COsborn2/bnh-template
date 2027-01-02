@@ -1,0 +1,18 @@
+{
+  "name": "@app/test-support",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./network-guard": "./src/network-guard.ts",
+    "./preload": "./src/preload.ts"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^6.0.3"
+  }
+}

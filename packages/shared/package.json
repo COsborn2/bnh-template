@@ -10,12 +10,13 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "lint": "tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {},
   "devDependencies": {
+    "@app/test-support": "workspace:*",
     "typescript": "^6.0.3"
   }
 }

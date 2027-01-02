@@ -227,7 +227,7 @@ Example:
 https://myapp-production.up.railway.app
 ```
 
-If you plan to use a custom domain later, you can still use the Railway domain first, then switch `BETTER_AUTH_URL` to the custom domain once it is attached.
+If you plan to use a custom domain later, you can still use the Railway domain first, then switch `BETTER_AUTH_URL` to the custom domain once it is attached. Passkeys created on the old hostname stop working after the switch (see [Passkeys](#passkeys)).
 
 ## Step 5: Configure Shared Variables
 
@@ -259,7 +259,7 @@ These should be set on each service’s own Variables tab.
 | `APP_NAME` | `${{ shared.APP_NAME }}` | Optional but recommended | Keeps API emails in sync with the web app name. |
 | `WS_API_SECRET` | `${{ shared.WS_API_SECRET }}` | Required | Must match the `ws` service. |
 | `TURNSTILE_SECRET_KEY` | `1x0000000000000000000000000000000AA` | Required | Use a real production key. There is no meaningful production fallback here. |
-| `RESEND_API_KEY` | `re_xxxxxxxxxxxxxxxxx` | Optional but recommended | Without it, emails are only logged to stdout. That is a graceful fallback, but it is not enough for a real deployment. |
+| `RESEND_API_KEY` | `re_xxxxxxxxxxxxxxxxx` | Optional but recommended | Without it, no email is sent, and each one is logged as not sent (never its link, which is a credential). New accounts can't verify their address, so a real deployment needs it. |
 | `EMAIL_FROM` | `MyApp <noreply@example.com>` | Optional but recommended | If omitted, it falls back to `onboarding@resend.dev`. Use a verified sender for real email delivery. |
 | `GOOGLE_CLIENT_ID` | `1234567890-abc.apps.googleusercontent.com` | Optional | Leave unset to disable Google OAuth. |
 | `GOOGLE_CLIENT_SECRET` | `GOCSPX-...` | Optional | Leave unset to disable Google OAuth. If you set one Google var, set both. |
@@ -272,7 +272,7 @@ Do not set `RATE_LIMITS_DISABLED` in Railway. It is a local-development bypass a
 Google OAuth note:
 
 - If you enable Google login, the callback lives under your public app origin.
-- Linking Google from Settings uses the same credentials; the section is always shown (like the sign-in button) and reports better-auth's error inline when Google is not configured. A failed link callback returns to `/settings?error=<code>`, so no redirect URI beyond `/api/auth/callback/google` is needed.
+- Linking Google from Settings uses the same credentials; without them the "Connected accounts" section is hidden, like the sign-in button. A failed link callback returns to `/settings?section=connections&error=<code>`, so no redirect URI beyond `/api/auth/callback/google` is needed.
 - In this deployment shape, that means using your proxy domain, for example `https://myapp-production.up.railway.app/api/auth/callback/google`.
 
 ### `web`
@@ -390,6 +390,7 @@ Set these in `Settings -> Secrets and variables -> Actions -> Variables`:
 | `NEXT_PUBLIC_APP_NAME` | Optional but recommended | Baked into the `web` image at build time. Falls back to `MyApp`. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Required for production auth | Baked into the `web` image at build time. Falls back to the non-functional placeholder `test` — auth forms in the deployed web image will not work until this variable is set and the image is rebuilt. |
 | `NEXT_PUBLIC_APP_URL` | Optional but recommended | The public proxy origin (same value as `BETTER_AUTH_URL`), baked into the `web` image at build time as `metadataBase`. Rebuild `web` via `Redeploy All Services` after changing it. |
+| `CI_RUNS_ON` | Optional | Runner label for every workflow job. Unset, jobs run on GitHub-hosted `ubuntu-latest`. Set it to a self-hosted runner's label to run CI there; delete it to switch back without a commit. Don't point a public repository at self-hosted runners: a fork's pull request would run its code on them. |
 
 ### `DEPENDABOT_AUTOMERGE_PAT` (optional)
 
@@ -514,6 +515,16 @@ If you want scheduled jobs:
 
 The starter `apps/cron/src/cleanup.ts` exits cleanly (non-zero when any cleanup step failed), which makes it safe to run as a scheduled job and easy to alert on.
 
+## Passkeys
+
+Users can add passkeys under Settings → Passkeys and use "Sign in with a passkey" on the login page (`passkey()` from `@better-auth/passkey` in `apps/api/src/lib/auth.ts`). There is nothing to configure: the site a passkey belongs to (its WebAuthn `rpID`) and the origin it is accepted from are both derived from `BETTER_AUTH_URL`.
+
+- **A passkey only works on the hostname it was created on.** Browsers offer a passkey solely for its `rpID`, which is `BETTER_AUTH_URL`'s hostname. Changing that hostname (for example from the Railway domain to a custom domain) leaves every existing passkey unusable: the rows stay in Settings, but no browser offers them. Users sign in another way and add a new one. Settle the production domain before announcing passkeys.
+- **Each deployment keeps its own passkeys**: one created on a staging hostname does nothing in production.
+- **Passkeys need HTTPS** (browsers allow `http://localhost` for development).
+- Passkeys are an extra way in, not a replacement: an account needs a password or Google sign-in before it can add one, so removing the last passkey never locks anyone out.
+- Adding one takes a sign-in from the last day, and an admin impersonating a user can't add or remove theirs. A password reset ends every session but leaves passkeys in place.
+
 ## Database Performance
 
 Request latency is usually dominated by **round trips to Postgres**, not query execution: an endpoint that runs a dozen small indexed queries in a few sequential steps pays the network round trip at every step. Measure before tuning anything.
@@ -585,7 +596,8 @@ Execution times there exclude the network. If they're small but requests are sti
 | Web requests to `/api/*` fail | `API_INTERNAL_URL` is missing or points to a public URL | Set it to the API private domain and redeploy `web` |
 | WebSocket connections fail in production | `proxy` is missing `WS_URL`, or direct web-service access is missing `WS_INTERNAL_URL` | Route browser traffic through same-origin `/ws` and set the server-side upstream URL for the service handling it |
 | WS auth fails, or `/api/ws/*` returns `503` | `WS_API_SECRET` does not match between `api` and `ws`, or is unset on `api` (the internal WS routes fail closed) | Use the same shared secret in both services |
-| Emails only appear in logs | `RESEND_API_KEY` is unset | Add a real Resend API key and redeploy `api` |
+| Emails never arrive and the API logs `RESEND_API_KEY isn't set` | `RESEND_API_KEY` is unset | Add a real Resend API key and redeploy `api` |
+| Passkeys stopped working for everyone | `BETTER_AUTH_URL`'s hostname changed, and a passkey is bound to the hostname it was created on (see [Passkeys](#passkeys)) | Users sign in with a password or Google and add a new passkey under Settings → Passkeys |
 | Turnstile never validates | Site key and secret key do not match environments | Set the production site key on `web` and the matching secret on `api` |
 | Latest changes do not appear after CI succeeds | The service was not affected by change detection, the `Deploy to Railway` job is waiting on the `production` environment approval, or Railway could not pull the GHCR image | Confirm the service appears in the CI run's affected list and deploy summary, approve the pending environment deployment, and make sure Railway can access `ghcr.io/<owner>/<repo>/<service>:sha-<commit>` |
 | CI deploy job fails resolving services | `RAILWAY_TOKEN` is missing from the `production` environment, is not a project token, or Railway service names do not match `web`/`api`/`ws`/`proxy`/`migrate`/`cron` | Store a Railway project token as the `production` environment secret and align service names |

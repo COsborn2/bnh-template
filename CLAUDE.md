@@ -4,7 +4,8 @@ Bun + Turborepo monorepo. `apps/web` = Next.js 16 App Router (port 3000, rewrite
 `/api/*` and `/ws`), `apps/api` = Hono REST + better-auth (port 3001), `apps/ws` = Bun
 WebSocket service (port 3002), `apps/migrate` = drizzle migration runner, `apps/cron` =
 scheduled cleanup, `packages/shared` = shared types, `packages/db` = drizzle schema +
-client, `packages/email` = React Email templates + sender, `packages/otel` = tracing. The
+client, `packages/email` = React Email templates + sender, `packages/otel` = tracing,
+`packages/test-support` = the network guard tests preload. The
 Caddy edge proxy is a published image (`ghcr.io/cosborn2/bnh-template/proxy`) configured
 by environment variables.
 
@@ -35,10 +36,14 @@ by environment variables.
   workspace). CI runs the root command, so all workspaces must typecheck.
 - Tests: `bun test` inside a workspace; root `bun run test` = `turbo test`. The API
   suites in `apps/api/src/__tests__` need a real Postgres + Redis (`DATABASE_URL`,
-  `REDIS_URL`); `bun run test:integration` provisions disposable dockerized ones. They
-  never use the network: `apps/api/src/__tests__/network-fakes.ts` (installed by the
-  test preload) fakes DNS MX lookups and Have I Been Pwned and fails any other
-  non-local request, so fake each new third-party call there. Web component tests are
+  `REDIS_URL`); `bun run test:integration` provisions disposable dockerized ones.
+  Tests never leave the machine: each workspace's `bunfig.toml` preloads
+  `@app/test-support/preload`, which fails any test that reaches a non-loopback host
+  (fetch, sockets, DNS), even when the code swallows the error. Fake a third party at
+  that edge (`fakeHttpHost`/`fakeDnsHost` in
+  `packages/test-support/src/network-guard.ts`); the API's are in
+  `apps/api/src/__tests__/network-fakes.ts` (DNS MX lookups, Have I Been Pwned,
+  Turnstile). A new workspace with tests needs the same preload. Web component tests are
   colocated `*.test.tsx` files using `renderToString`. bun's `mock.module` is
   process-global across test files — import `./x.js?real` to bypass a leaked mock.
 - DB latency is round trips, not execution: `packages/db` uses node-postgres
@@ -60,6 +65,31 @@ by environment variables.
   3 days (`minimumReleaseAge`) and Dependabot waits 4 (`cooldown`). "Blocked by
   minimum-release-age" means the version is too new: use an older one, or pass
   `--minimum-release-age 0` for an urgent fix.
+  `scripts/check-peer-deps.ts` (CI Build) fails when an installed package gets a
+  peer outside its declared range (Bun links it anyway), so bump a package and its
+  peers together. Every pin (a Dependabot `ignore` rule, a root `overrides` entry)
+  needs an entry in `.github/dependency-pins.yml` with its reason, a
+  machine-checkable `ready-when` and lift steps; `bun scripts/dependency-pins.ts
+  check` (CI Lint) fails otherwise. OpenTelemetry stays on its 2.x line
+  (`@opentelemetry/api` 1.9.x, 2.x packages, 0.2xx experimental ones) until
+  `@vercel/otel` supports 3.x; move the whole family in one PR.
+- Never log or trace a raw error: a failed query's message and stack carry its values
+  (password hashes, session tokens). Log `errorLogValue(err)` in the API and
+  `loggableError(err)` (`@app/otel/errors`) elsewhere, log request paths through
+  `loggablePath`, and never log an emailed link, its token or an email address.
+- Verifying an address signs nobody in (`autoSignInAfterVerification: false`): anyone
+  can register someone else's address, so its link lands on sign-in. Keep it that way,
+  with `revokeSessionsOnPasswordReset`.
+- Passkeys: bound to `BETTER_AUTH_URL`'s hostname (DEPLOYMENT.md "Passkeys"). Their
+  endpoints are better-auth's own, so what an impersonating admin may not do is listed
+  in `PASSKEY_WRITE_PATHS` (`lib/auth.ts`), not guarded in a route.
+  `apps/api/src/bundle-startup.e2e.ts` boots the built API: `bun build` can order
+  modules differently from the runtime, which the other suites never see.
+- "Signed out" in the web app is `sessionState(useSession()) === "signed-out"`
+  (`lib/session-state.ts`): a session fetch that failed is not a sign-out.
+- Hono middleware uses `defineMiddleware` from `hono/handler`, not the deprecated
+  `createMiddleware` (ESLint refuses it). After `await next()`, `c.req.routePath` is
+  the middleware's own pattern: use `respondingRoutePath(c)` (`middleware/trace-http.ts`).
 - Icons: use named imports from `lucide-react`; they render explicit SVGs in both
   server and client components. Font Awesome imports are blocked by ESLint.
 - Shared presentation comes from the standalone `COsborn2/ui` repository
@@ -76,7 +106,10 @@ by environment variables.
   adapter for on/off settings (never a hand-rolled toggle); a field they can't
   express (a textarea, an input wrapped with an icon or chips) takes `app-field` on
   the element that draws its border so it focuses like `Input`, with no inline
-  box-shadow, transform or transition. `font-display` headings are bold and uppercase
+  box-shadow, transform or transition. Field text is at least 16px on touch screens
+  (`pointer-coarse:text-[16px]` beside a smaller size; the shared fields do this
+  themselves): iOS Safari zooms the page into a focused field under 16px. Never turn
+  zoom off in the viewport instead. `font-display` headings are bold and uppercase
   without extra classes.
   In markup and inline styles use ink rules (`border border-ink`, `2px solid
   var(--app-ink)`), hard `var(--app-shadow-*)` shadows (never blur or soft drop

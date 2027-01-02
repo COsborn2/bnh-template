@@ -283,6 +283,13 @@
   }
 
   /* Data */
+  /* The table scrolls sideways inside this box on a phone. Positioning it
+     makes it the containing block for absolutely positioned cell content (an
+     sr-only label), which otherwise escapes the scroll box and widens the
+     whole page. */
+  .bnh-data-table {
+    position: relative;
+  }
   .bnh-data-table__table th {
     background: var(--app-fill-violet);
     color: var(--app-on-fill);

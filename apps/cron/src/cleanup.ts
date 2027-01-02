@@ -1,4 +1,5 @@
 import { db, schema, close } from "@app/db";
+import { loggableError } from "@app/db/errors";
 import { RETENTION } from "./retention.js";
 import {
   expiredSessionCleanupWhere,
@@ -36,7 +37,7 @@ try {
 
   console.log(`[cleanup] Deleted ${deleted.length} expired sessions`);
 } catch (error) {
-  console.error("[cleanup] Failed to clean up expired sessions:", error);
+  console.error("[cleanup] Failed to clean up expired sessions:", loggableError(error));
   failed = true;
 }
 
@@ -52,7 +53,7 @@ try {
 
   console.log(`[cleanup] Deleted ${deleted.length} expired verification rows`);
 } catch (error) {
-  console.error("[cleanup] Failed to clean up verification rows:", error);
+  console.error("[cleanup] Failed to clean up verification rows:", loggableError(error));
   failed = true;
 }
 
@@ -75,7 +76,7 @@ try {
 
   console.log(`[cleanup] Deleted ${deleted.length} unverified accounts`);
 } catch (error) {
-  console.error("[cleanup] Failed to clean up unverified accounts:", error);
+  console.error("[cleanup] Failed to clean up unverified accounts:", loggableError(error));
   failed = true;
 }
 
