@@ -74,7 +74,7 @@ test("a generated project carries none of the template's own CI, proxy build, or
     const workflow = await readWorkflow(destination, name);
     expect(danglingNeeds(workflow)).toEqual([]);
     const source = await readFile(join(destination, ".github/workflows", name), "utf8");
-    expect(firstMatch(source, /scaffold|infra\/|bin\/create|paths-filter/)).toBeUndefined();
+    expect(firstMatch(source, /scaffold|infra\/|bin\/create|paths-filter|proxy image/)).toBeUndefined();
   }
   const ci = await readWorkflow(destination, "ci.yml");
   expect(Object.keys(ci.jobs)).not.toContain("scaffold");

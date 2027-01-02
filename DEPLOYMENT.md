@@ -189,7 +189,7 @@ For the app services, the `:latest` tag is only for the first deploy. After that
 
 ### The `proxy` service is different: use the template's published image
 
-The proxy contains no application-specific code — it is a generic Caddy config driven entirely by environment variables, and scaffolded apps do not even contain its source. Point the `proxy` Railway service at the image published by the template repo, and keep it on `:latest`:
+The proxy contains no application-specific code — it is a generic Caddy config driven entirely by environment variables, and scaffolded apps do not even contain its source. Point the `proxy` Railway service at the image published by the template repo:
 
 ```text
 ghcr.io/cosborn2/bnh-template/proxy:latest
@@ -197,7 +197,8 @@ ghcr.io/cosborn2/bnh-template/proxy:latest
 
 - All behavior is configured through the env vars in Step 6 (`API_URL`, `WEB_URL`, `WS_URL`, plus `APP_NAME` for the cold-start loading page's title).
 - Your CI never builds or deploys the proxy — it is not in your repo, so change detection never selects it. The `sha-` pinning story above applies to app services only.
-- To pick up a new proxy version published by the template repo, redeploy the `proxy` service from the Railway dashboard — or enable Railway's image auto-update on the service to track `:latest` automatically.
+- To pick up a new proxy version published by the template repo, redeploy the `proxy` service from the Railway dashboard.
+- The proxy sees every request, passwords and session cookies included, so decide when it changes: leave Railway's image auto-update off for this service. To keep one version even across redeploys, use a `:sha-<commit>` tag from the [package's page](https://github.com/COsborn2/bnh-template/pkgs/container/bnh-template%2Fproxy) instead of `:latest`, and move it when you want a fix.
 
 Where the first images come from: CI treats the very first push to `main` as affecting every service, so the initial push publishes all of these images to GHCR. If your repo already had pushes before the CI workflow existed, or you need to reseed the packages, manually dispatch the `Redeploy All Services` workflow once from the Actions tab — it builds and publishes every service image (including `cron`) regardless of what changed, and its images are pushed before its Railway patch step runs, so it seeds GHCR even if the patch fails. Either way, expect the `Deploy to Railway` job of that first run to fail red until Step 8 is complete (the `RAILWAY_TOKEN` environment secret exists and these Railway services are created) — the images are still published before the deploy job runs, so either finish Steps 3 and 8 before your first push or accept one red deploy job on the initial run.
 
@@ -213,7 +214,7 @@ Fallback (Railway source builds): if you prefer to let Railway build from the re
 | `migrate` | `apps/migrate/Dockerfile` |
 | `cron` | `apps/cron/Dockerfile` |
 
-The `proxy` cannot use a source build — its source lives only in the template repo. It always runs the published `ghcr.io/cosborn2/bnh-template/proxy:latest` image.
+The `proxy` cannot use a source build — its source lives only in the template repo. It always runs the published `ghcr.io/cosborn2/bnh-template/proxy` image.
 
 Note that with source builds you lose the CI guarantees below (images validated before deploy, immutable sha pinning, single-patch deploys), so the GHCR image flow is recommended.
 
@@ -239,10 +240,10 @@ These are the variables I recommend configuring as shared because they are truly
 |---|---|---|---|---|
 | `APP_NAME` | `MyApp` | Optional but recommended | `api`, `web` | If omitted, the code falls back to `MyApp`. Set it anyway so the UI and emails match your brand. |
 | `BETTER_AUTH_URL` | `https://myapp-production.up.railway.app` | Required | `api` | Required for auth callbacks and CORS, and every link in auth emails derives from it. The code falls back to localhost, so production email links will be wrong if you omit it. |
-| `BETTER_AUTH_SECRET` | `replace-with-a-long-random-secret` | Required | `api` | Generate a long random secret and keep it stable across deployments. |
+| `BETTER_AUTH_SECRET` | `replace-with-a-long-random-secret` | Required | `api` | Generate a long random secret (`openssl rand -hex 32`) and keep it stable across deployments. The API refuses to start with this example or the one in `.env.example`. |
 | `DATABASE_URL` | `${{ postgres.DATABASE_URL }}` | Required | `api`, `migrate`, `cron` | Reference the managed Postgres service so all DB-backed services use one source of truth. |
 | `REDIS_URL` | `${{ redis.REDIS_URL }}` | Required | `api`, `ws`, optionally `cron` | Required for realtime features. Also backs API rate limiting and better-auth rate-limit storage; if Redis is unreachable, limits degrade to per-instance in-memory. |
-| `WS_API_SECRET` | `replace-with-another-long-random-secret` | Required | `api`, `ws` | Shared secret for internal WS-to-API requests. If it is unset on `api`, the internal WS routes fail closed with `503`. |
+| `WS_API_SECRET` | `replace-with-another-long-random-secret` | Required | `api`, `ws` | Shared secret for internal WS-to-API requests. If it is unset on `api`, the internal WS routes fail closed with `503`. Neither service starts with this example or the one in `.env.example`. |
 
 ## Step 6: Configure Per-Service Variables
 
@@ -258,7 +259,7 @@ These should be set on each service’s own Variables tab.
 | `BETTER_AUTH_URL` | `${{ shared.BETTER_AUTH_URL }}` | Required | Public app origin. Also used in email links. |
 | `APP_NAME` | `${{ shared.APP_NAME }}` | Optional but recommended | Keeps API emails in sync with the web app name. |
 | `WS_API_SECRET` | `${{ shared.WS_API_SECRET }}` | Required | Must match the `ws` service. |
-| `TURNSTILE_SECRET_KEY` | `1x0000000000000000000000000000000AA` | Required | Use a real production key. There is no meaningful production fallback here. |
+| `TURNSTILE_SECRET_KEY` | `0x4AAAAAAA...` | Required | The secret key of your Turnstile widget. Cloudflare's test keys (`1x0000…AA`) accept any visitor, so the API logs `api.turnstile_test_key` as an error if it starts with one in production. |
 | `RESEND_API_KEY` | `re_xxxxxxxxxxxxxxxxx` | Optional but recommended | Without it, no email is sent, and each one is logged as not sent (never its link, which is a credential). New accounts can't verify their address, so a real deployment needs it. |
 | `EMAIL_FROM` | `MyApp <noreply@example.com>` | Optional but recommended | If omitted, it falls back to `onboarding@resend.dev`. Use a verified sender for real email delivery. |
 | `GOOGLE_CLIENT_ID` | `1234567890-abc.apps.googleusercontent.com` | Optional | Leave unset to disable Google OAuth. |
@@ -400,15 +401,17 @@ Why a PAT instead of the built-in `GITHUB_TOKEN`: approvals from `github-actions
 
 To create and install it:
 
-1. Decide which account should appear as the approver and merger. Your own account works; a dedicated machine account keeps automation visually separate.
-2. From that account: GitHub `Settings -> Developer settings -> Personal access tokens -> Tokens (classic) -> Generate new token (classic)`.
-3. Name it (for example `myapp-dependabot-automerge`), pick an expiration you are comfortable renewing, and check the `repo` scope. Generate it and copy the value.
+1. Sign in as the account that owns the repository (for an organization's repository, a member with write access). It will appear as the approver and merger.
+2. Open GitHub `Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens -> Generate new token`.
+3. Name it (for example `myapp-dependabot-automerge`) and pick an expiration you are comfortable renewing. Under **Repository access**, choose **Only select repositories** and this repository. Under **Permissions**, give **Contents** and **Pull requests** read and write access. Generate it and copy the value.
 4. In the repo: `Settings -> Secrets and variables -> Dependabot -> New repository secret`, name it `DEPENDABOT_AUTOMERGE_PAT`, and paste the token. It has to be a **Dependabot** secret: workflow runs that Dependabot starts can't read Actions secrets.
 5. Under `Settings -> General -> Pull Requests`, turn on **Allow auto-merge**. New repositories have it off.
 
+Don't use a classic token of your own: its `repo` scope reaches every repository you can. A separate machine account that only collaborates on a personal repository does need a classic one, because GitHub doesn't accept its fine-grained tokens there. Give that account access to nothing else.
+
 When the token expires, the `automerge` check fails on the next Dependabot PR. Replace the secret, then re-run the check.
 
-Unlike `RAILWAY_TOKEN`, this secret is deliberately **repository-level**: the auto-merge workflow never passes through the `production` environment gate. The workflow itself limits the blast radius — it runs only for Dependabot's own PRs, refuses ones containing non-Dependabot commits or files beyond package manifests, the lockfile and Dockerfiles, and merges only minor, patch and digest updates.
+Unlike `RAILWAY_TOKEN`, this secret is deliberately **repository-level**: the auto-merge workflow never passes through the `production` environment gate. The workflow itself limits the blast radius — it runs only for Dependabot's own PRs, refuses ones with a commit GitHub didn't sign for Dependabot or with files beyond package manifests, the lockfile and Dockerfiles, and merges only minor, patch and digest updates.
 
 No secret is needed for GHCR — the workflow pushes images with the built-in `GITHUB_TOKEN` (`packages: write`).
 

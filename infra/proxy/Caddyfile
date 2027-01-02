@@ -1,5 +1,25 @@
+# How every log line is written, access and error logs alike. Only the path of
+# a URL is kept: a query string can carry an emailed link's token, an address
+# or an OAuth code. The one token in a path, a password-reset link's, is cut.
+(log_format) {
+	format filter {
+		request>uri regexp "(/api/auth/reset-password/)[^/?]+|\?.*" "${1}"
+		request>headers delete
+		request>remote_port delete
+		request>tls delete
+		resp_headers delete
+		wrap json
+	}
+}
+
 {
 	auto_https off
+
+	# Caddy reports errors (an upstream dropping a response halfway, for example)
+	# in its default log, not the site's access log, with the whole request.
+	log default {
+		import log_format
+	}
 
 	servers {
 		# Railway's edge reaches this service through private/shared networking.
@@ -28,13 +48,7 @@
 	log {
 		output stdout
 		level INFO
-		format filter {
-			request>headers delete
-			request>remote_port delete
-			request>tls delete
-			resp_headers delete
-			wrap json
-		}
+		import log_format
 	}
 
 	log_append client_ip {client_ip}

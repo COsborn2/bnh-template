@@ -77,7 +77,10 @@ by environment variables.
 - Never log or trace a raw error: a failed query's message and stack carry its values
   (password hashes, session tokens). Log `errorLogValue(err)` in the API and
   `loggableError(err)` (`@app/otel/errors`) elsewhere, log request paths through
-  `loggablePath`, and never log an emailed link, its token or an email address.
+  `loggablePath`, and never log an emailed link, its token or an email address.<!-- template-only -->
+  The proxy's logs keep to this too (`log_format` in `infra/proxy/Caddyfile`).<!-- /template-only -->
+- A secret's example value (`.env.example`, DEPLOYMENT.md) also goes in `EXAMPLE_SECRETS`
+  (`packages/shared/src/example-secrets.ts`), which services refuse in production.
 - Verifying an address signs nobody in (`autoSignInAfterVerification: false`): anyone
   can register someone else's address, so its link lands on sign-in. Keep it that way,
   with `revokeSessionsOnPasswordReset`.

@@ -30,8 +30,12 @@ jobs:
         id: verify
         run: |
           set -euo pipefail
+          # Anyone who can push can write Dependabot's name on a commit. Only
+          # GitHub can sign one as itself, which it does for Dependabot's.
           non_dependabot_commits="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" \
-            --jq '.[] | select((.author.login // "") != "dependabot[bot]") | "\(.sha) author=\(.author.login // "unknown")"')"
+            --jq '.[]
+              | select(.author.login != "dependabot[bot]" or .committer.login != "web-flow" or .commit.verification.verified != true)
+              | "\(.sha) author=\(.author.login // "unknown") committer=\(.committer.login // "unknown") verified=\(.commit.verification.verified)"')"
           if [[ -n "$non_dependabot_commits" ]]; then
             echo "Dependabot auto-merge refused: PR contains non-Dependabot commits."
             echo "$non_dependabot_commits"
@@ -65,12 +69,13 @@ jobs:
       # A digest refresh is read from the Dockerfile diff. Dependabot gives it
       # no update type, and fetch-metadata then compares the old digest with
       # the tag and calls it a major, which would hold back the whole PR.
+      # A Dockerfile may change in nothing but its image versions.
       - name: Decide whether the update may merge itself
         id: policy
         run: |
           set -euo pipefail
           dockerfile_lines="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
-            --jq '.[] | select(.filename | test("(^|/)Dockerfile$")) | .patch // "" | split("\n")[] | select(test("^[-+]"))')"
+            --jq '.[] | select(.filename | test("(^|/)Dockerfile$")) | .patch // "+(no diff)" | split("\n")[] | select(test("^[-+]"))')"
           held="$(jq -r --arg lines "$dockerfile_lines" '
             ($lines | split("\n")) as $lines
             | def stable: (. // "") | test("^[0-9]+[.][0-9]+[.][0-9]+$");
@@ -84,6 +89,9 @@ jobs:
                 and (refs("-") | length > 0)
                 and (refs("-") | map(.tag)) == (refs("+") | map(.tag))
                 and all(refs("-", "+")[]; .digest != null);
+              # One side of the diff with the tags and digests taken out.
+              def without_versions($sign): [ $lines[] | select(startswith($sign)) | .[1:]
+                | sub("(?<image>(^FROM +(--[^ ]+ +)*|--from=)[^ :@]+(:[0-9]+/[^ :@]+)?)(:[^ @]+)?(@[^ ]+)?"; .image) ];
               def may_merge:
                 if .dependencyName == "@cosborn2/ui" then
                   .updateType == "version-update:semver-patch"
@@ -98,9 +106,18 @@ jobs:
               elif any(.[]; (.dependencyName | type) != "string") then error("Missing dependency name")
               else [ .[] | select(may_merge | not)
                      | "\(.dependencyName) (\(.updateType | ltrimstr("version-update:") | if . == "" then "unclassified" else . end))" ]
+                + [ select(without_versions("-") != without_versions("+")) | "a Dockerfile change beyond image versions" ]
                 | unique | join(", ")
               end
           ' <<< "$UPDATED_DEPENDENCIES")"
+          # template-only
+          # Other apps run the published proxy image, so a person looks at it.
+          proxy_files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
+            --jq '.[].filename | select(startswith("infra/proxy/"))')"
+          if [[ -n "$proxy_files" ]]; then
+            held="${held:+$held, }the published proxy image"
+          fi
+          # /template-only
           if [[ -z "$held" ]]; then
             echo "allow=true" >> "$GITHUB_OUTPUT"
           else

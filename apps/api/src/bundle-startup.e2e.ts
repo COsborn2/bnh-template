@@ -16,7 +16,7 @@
  * the run can never write to a real database.
  */
 
-import { expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { resolve } from "node:path";
 
 const apiRoot = resolve(import.meta.dir, "..");
@@ -40,15 +40,17 @@ async function readUntilStarted(
   return { port: null, output };
 }
 
-test("the production bundle boots and serves /api/health", async () => {
+beforeAll(() => {
   const build = Bun.spawnSync([process.execPath, "run", "build"], {
     cwd: apiRoot,
     stdout: "pipe",
     stderr: "pipe",
   });
   expect(build.exitCode, build.stderr.toString()).toBe(0);
+});
 
-  const server = Bun.spawn([process.execPath, "dist/index.js"], {
+const startBundle = (env: Record<string, string> = {}) =>
+  Bun.spawn([process.execPath, "dist/index.js"], {
     cwd: apiRoot,
     env: {
       PATH: process.env.PATH ?? "",
@@ -59,10 +61,14 @@ test("the production bundle boots and serves /api/health", async () => {
       BETTER_AUTH_SECRET: "bundle-startup-secret-that-is-long-enough",
       BETTER_AUTH_URL: "http://localhost:3000",
       WS_API_SECRET: "bundle-startup-ws-secret",
+      ...env,
     },
     stdout: "pipe",
     stderr: "pipe",
   });
+
+test("the production bundle boots and serves /api/health", async () => {
+  const server = startBundle();
 
   // A bundle that hangs instead of crashing is killed here, which ends its
   // stdout and fails the test below with whatever it printed.
@@ -85,4 +91,14 @@ test("the production bundle boots and serves /api/health", async () => {
     server.kill();
     await server.exited;
   }
+}, 60_000);
+
+test("the production bundle refuses a secret copied from .env.example", async () => {
+  const server = startBundle({ BETTER_AUTH_SECRET: "dev-secret-change-in-production" });
+  const watchdog = setTimeout(() => server.kill(), 30_000);
+  const [output, stderr] = await Promise.all([new Response(server.stdout).text(), new Response(server.stderr).text()]);
+  clearTimeout(watchdog);
+  expect(await server.exited).toBe(1);
+  expect(stderr).toContain("BETTER_AUTH_SECRET is an example value");
+  expect(output).not.toContain("api.server_started");
 }, 60_000);

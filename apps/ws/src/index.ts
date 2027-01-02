@@ -1,5 +1,6 @@
 import "./instrumentation.js";
 import type { ServerWebSocket } from "bun";
+import { refuseExampleSecrets } from "@app/shared";
 import {
   SpanKind,
   withExtractedContext,
@@ -55,6 +56,7 @@ if (!eventsUrl) {
 if (!wsApiSecret) {
   throw new Error("WS_API_SECRET environment variable is required");
 }
+refuseExampleSecrets({ WS_API_SECRET: wsApiSecret });
 
 // --- Topic manager wired to Redis ---
 

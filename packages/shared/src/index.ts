@@ -48,3 +48,4 @@ export {
 } from "./avatar";
 export { MAX_NAME_LENGTH } from "./limits";
 export type { SignInOptions } from "./sign-in-options";
+export { refuseExampleSecrets } from "./example-secrets";

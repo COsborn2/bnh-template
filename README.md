@@ -187,7 +187,7 @@ These are used by the API locally, and several are also shared by the WebSocket 
 | Variable | Local default | Notes |
 |---|---|---|
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5433/myapp` | Required |
-| `BETTER_AUTH_SECRET` | `dev-secret-change-in-production` | Required |
+| `BETTER_AUTH_SECRET` | `dev-secret-change-in-production` | Required. The API refuses to start in production with this value |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | Required in deployed environments. Auth callbacks and email links derive from it |
 | `PORT` | `3001` | API only |
 | `APP_NAME` | `MyApp` | Optional |
@@ -200,7 +200,7 @@ These are used by the API locally, and several are also shared by the WebSocket 
 | `WS_AUTH_URL` | `http://localhost:3001/api/auth/get-session` | Required for `apps/ws` |
 | `WS_AUTHORIZE_URL` | `http://localhost:3001/api/ws/authorize` | Required for `apps/ws` |
 | `WS_EVENTS_URL` | `http://localhost:3001/api/ws/events` | Required for `apps/ws` |
-| `WS_API_SECRET` | `dev-ws-secret-change-in-production` | Required for API ↔ WS internal auth |
+| `WS_API_SECRET` | `dev-ws-secret-change-in-production` | Required for API ↔ WS internal auth. Both refuse to start in production with this value |
 | `DB_QUERY_LOGGING` | unset | Optional; set to `true` to log SQL queries |
 | `DB_POOL_SIZE` | unset (`10`) | Optional; database connections per process. Must be a positive integer — anything else fails fast at startup |
 | `LOG_LEVEL` | unset (`info`) | Optional; winston log level for the API's structured JSON logs |
@@ -405,18 +405,18 @@ If you want anonymous `docker pull` access, make each package public in GitHub a
 
 ### Dependabot Auto-Merge
 
-The Dependabot workflow approves and enables auto-merge for minor and patch updates, and for base images whose tag stays the same while its digest moves, after verifying that the PR only contains Dependabot commits and changes to package manifests, the lockfile or Dockerfiles. It decides per dependency, so one major holds its whole PR for review.
+The Dependabot workflow approves and enables auto-merge for minor and patch updates, and for base images whose tag stays the same while its digest moves, after verifying that the PR only contains commits GitHub signed for Dependabot, and changes to package manifests, the lockfile or the image versions in Dockerfiles. It decides per dependency, so one major holds its whole PR for review.<!-- template-only --> Updates to the proxy's base image always wait for a review, because other apps run the published image.<!-- /template-only -->
 
 For this to work safely:
 
 1. Turn on **Allow auto-merge** under `Settings -> General -> Pull Requests`.
 2. Protect `main` with required CI status checks (include the `Docker Images` aggregate check — it is sufficient on its own because it fails whenever lint, build, test, or any affected image build fails, so a broken Dependabot PR can never satisfy the required checks). If you require approvals, also turn on **Dismiss stale pull request approvals when new commits are pushed**.
 3. Leave **Require branches to be up to date before merging** off. Dependabot doesn't reliably rebase a PR that has only fallen behind `main` (one image update merging leaves the package PRs behind, for example), so an approved PR can wait for the next weekly run. CI on `main` still tests every merge before it deploys.
-4. Add a **Dependabot** secret (`Settings -> Secrets and variables -> Dependabot`, not Actions) named `DEPENDABOT_AUTOMERGE_PAT` using a classic PAT with `repo` scope from the automation account that should appear as the approval and merge actor.
+4. Add a **Dependabot** secret (`Settings -> Secrets and variables -> Dependabot`, not Actions) named `DEPENDABOT_AUTOMERGE_PAT`: a fine-grained token that can reach only this repository. DEPLOYMENT.md "`DEPENDABOT_AUTOMERGE_PAT`" has the steps.
 
 The workflow runs on `pull_request`, where a run Dependabot starts reads only Dependabot secrets: an Actions secret of the same name is empty there. (`pull_request_target` would read Actions secrets, but GitHub blocks that event by default in public repositories.) The PAT is used for both the approval and the merge: `github-actions[bot]` approvals fail when **Allow GitHub Actions to create and approve pull requests** is disabled (the recommended hardened setting) and may not satisfy branch-protection review requirements. Using the PAT for the merge also means the resulting merge triggers the normal `push` CI and deploy workflow. If the PAT belongs to your personal account, the approval and auto-merge will be attributed to you; use a machine user PAT if you want a bot identity instead.
 
-Fresh releases wait before they reach the app. The root `bunfig.toml` stops Bun from resolving any package version published in the last three days (`minimumReleaseAge`; installs from `bun.lock` are unaffected), and Dependabot's `cooldown` holds updates for four days, so its PRs always clear that gate. `@cosborn2/ui` is exempt from both. To take an urgent fix sooner, run `bun update <package> --minimum-release-age 0`.
+Fresh releases wait before they reach the app. The root `bunfig.toml` stops Bun from resolving any package version published in the last three days (`minimumReleaseAge`; installs from `bun.lock` are unaffected), and Dependabot's `cooldown` holds version updates for four days, so those PRs always clear that gate. Two kinds of update skip the wait, and can still merge themselves: Dependabot's security updates skip its cooldown, and `@cosborn2/ui` is exempt from both. To take an urgent fix sooner, run `bun update <package> --minimum-release-age 0`.
 
 Dependabot doesn't update `.bun-version`, `packageManager` in the root `package.json`, the action versions in `.github/workflows`, or the images in `docker-compose.yml` and `scripts/integration-test.sh`. When it moves the `oven/bun` images to a new version, move the first two to match.
 

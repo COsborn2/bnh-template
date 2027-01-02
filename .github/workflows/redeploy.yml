@@ -45,6 +45,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # template-only
+      # Other apps run the proxy as `latest`, which the next step moves.
+      - name: Smoke test proxy container
+        run: |
+          docker buildx build --load --tag proxy-smoke infra/proxy
+          infra/proxy/smoke-test.sh proxy-smoke
+
+      # /template-only
       - name: Build and push all service images
         env:
           NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || 'MyApp' }}
