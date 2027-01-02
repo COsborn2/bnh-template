@@ -5,6 +5,7 @@
   "services": {
     "Postgres": {
       "image": "ghcr.io/railwayapp-templates/postgres-ssl:18",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/postgres.svg",
       "restartPolicy": "ON_FAILURE",
       "volume": "/var/lib/postgresql/data",
       "variables": {
@@ -60,6 +61,7 @@
     },
     "Redis": {
       "image": "redis:8",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/redis.svg",
       "restartPolicy": "ON_FAILURE",
       "volume": "/data",
       "startCommand": "/bin/sh -c \"rm -rf $RAILWAY_VOLUME_MOUNT_PATH/lost+found/ && exec docker-entrypoint.sh redis-server --requirepass $REDIS_PASSWORD --save 60 1 --dir $RAILWAY_VOLUME_MOUNT_PATH\"",
@@ -88,6 +90,7 @@
     },
     "migrate": {
       "image": "ghcr.io/containerd/busybox:1.36",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/migrate.svg",
       "restartPolicy": "ON_FAILURE",
       "variables": {
         "DATABASE_URL": {
@@ -98,6 +101,7 @@
     },
     "api": {
       "image": "ghcr.io/cosborn2/bnh-template/api:latest",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/api.svg",
       "restartPolicy": "ON_FAILURE",
       "healthcheckPath": "/api/health",
       "variables": {
@@ -168,6 +172,7 @@
     },
     "ws": {
       "image": "ghcr.io/cosborn2/bnh-template/ws:latest",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/ws.svg",
       "restartPolicy": "ON_FAILURE",
       "healthcheckPath": "/health",
       "variables": {
@@ -207,6 +212,7 @@
     },
     "web": {
       "image": "ghcr.io/cosborn2/bnh-template/web:latest",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/web.svg",
       "restartPolicy": "ON_FAILURE",
       "healthcheckPath": "/health",
       "variables": {
@@ -230,6 +236,7 @@
     },
     "proxy": {
       "image": "ghcr.io/cosborn2/bnh-template/proxy:latest",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/proxy.svg",
       "restartPolicy": "ON_FAILURE",
       "healthcheckPath": "/robots.txt",
       "public": true,
@@ -262,6 +269,7 @@
     },
     "cron": {
       "image": "ghcr.io/containerd/busybox:1.36",
+      "icon": "https://raw.githubusercontent.com/COsborn2/bnh-template/main/infra/railway-template/icons/cron.svg",
       "restartPolicy": "NEVER",
       "cronSchedule": "0 0 * * *",
       "variables": {

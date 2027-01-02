@@ -6,15 +6,17 @@
 bun infra/railway-template/check.ts
 ```
 
-Railway has no API for editing a template's services, so a change goes in two places: `template.json` here, and the [template editor](https://railway.com/workspace/templates/da092721-5130-49bf-b16b-2ad72d1f57aa) (workspace **Templates**). Change it when a service gains a required variable, a port or a health check.
+A change goes in two places: `template.json` here, and the template in Railway. Change it when a service gains a required variable, a port or a health check.
 
-In the editor, for each service that `check.ts` names:
+Railway's public API can't edit a template's services, but Railway's own agent can (the `railway-agent` tool of Railway's MCP server, which needs any project in the same workspace). Give it the template's id, `da092721-5130-49bf-b16b-2ad72d1f57aa`, and the exact values from `template.json`. It stages them in a draft, which you review and apply in the [template editor](https://railway.com/workspace/templates/da092721-5130-49bf-b16b-2ad72d1f57aa) (workspace **Templates**). Then run `check.ts` again: it should print `The Railway template matches template.json.`
+
+To edit by hand instead, for each service that `check.ts` names:
 
 1. **Variables → Raw Editor → JSON**: replace everything with that service's `variables` object from `template.json`.
 2. Edit each variable listed under `optional` and tick **Mark as optional**.
-3. **Settings**: set the image, health check path, restart policy and cron schedule. On `cron`, set the restart policy first: the editor locks it once there is a schedule.
+3. **Settings**: set the image, icon, health check path, restart policy and cron schedule. On `cron`, set the restart policy first: the editor locks it once there is a schedule.
 
-The template's own **Settings** tab (not a service's) has its name and description, which Railway limits to 75 characters. Then apply the changes and run `check.ts` again. It should print `The Railway template matches template.json.`
+The template's own **Settings** tab (not a service's) has its name and description, which Railway limits to 75 characters. Then apply the changes.
 
 Rules that keep a deploy working (`bin/railway-template.test.ts` checks the first four):
 
@@ -22,4 +24,5 @@ Rules that keep a deploy working (`bin/railway-template.test.ts` checks the firs
 - **No required variable without a value**, so the template deploys without typing anything.
 - **App images use `:latest`.** A `sha-` tag would freeze new projects on an old version. CI pins each app to its own images on its first deploy.
 - **`migrate` and `cron` start as placeholders** (`busybox`, which exits at once), so the database stays empty until the app's own images replace them. Running this repo's `migrate` there would record its newest migration, and drizzle skips every migration older than the last one recorded: an app scaffolded earlier could silently lose its own.
+- **Icons stay where they are.** Every project created from the template loads its service icons from `icons/` on `main`, so moving or deleting one breaks it there too. The logos come from [Simple Icons](https://simpleicons.org) (CC0), and the bolt and clock from [Lucide](https://lucide.dev) (ISC).
 - **The GHCR packages stay public**, so a new project can pull them before it has any of its own.

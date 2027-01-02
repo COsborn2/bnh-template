@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { type LiveTemplate, type Spec, templateDifferences } from "../infra/railway-template/check";
 import template from "../infra/railway-template/template.json";
@@ -17,6 +17,7 @@ function liveTemplate(): LiveTemplate {
           `id-${name}`,
           {
             name,
+            icon: service.icon,
             source: { image: service.image },
             deploy: {
               restartPolicyType: service.restartPolicy,
@@ -83,6 +84,15 @@ describe("the Railway template's contents", () => {
   test("it has a service for every app, which CI deploys by name", () => {
     const apps = readdirSync(resolve(import.meta.dir, "../apps"));
     expect(apps.filter((app) => !(app in spec.services))).toEqual([]);
+  });
+
+  test("every service has its own icon in this repo", () => {
+    const base = "https://raw.githubusercontent.com/COsborn2/bnh-template/main/";
+    const icons = Object.values(spec.services).map(({ icon }) => icon);
+    expect(new Set(icons).size).toBe(icons.length);
+    expect(
+      icons.filter((icon) => !icon.startsWith(base) || !existsSync(resolve(import.meta.dir, "..", icon.slice(base.length)))),
+    ).toEqual([]);
   });
 
   test("its description fits Railway's limit", () => {

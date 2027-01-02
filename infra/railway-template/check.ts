@@ -1,13 +1,14 @@
 #!/usr/bin/env bun
 /**
  * Lists what differs between the live Railway template and template.json.
- * Railway has no API for editing a template's services, so the edits are made
- * by hand in its editor (see README.md) and this says what is left.
+ * Edits are made in Railway, by its agent or by hand (see README.md), and this
+ * says what is left.
  */
 import spec from "./template.json";
 
 type SpecService = {
   image: string;
+  icon: string;
   restartPolicy: string;
   healthcheckPath?: string;
   startCommand?: string;
@@ -21,6 +22,7 @@ export type Spec = { code: string; name: string; description: string; services: 
 
 type LiveService = {
   name: string;
+  icon?: string | null;
   source?: { image?: string | null } | null;
   deploy?: Record<string, unknown> | null;
   networking?: {
@@ -67,6 +69,7 @@ export function templateDifferences(expected: Spec, live: LiveTemplate): string[
       continue;
     }
     compare(`${name} image`, want.image, have.source?.image);
+    compare(`${name} icon`, want.icon, have.icon);
     compare(`${name} restart policy`, want.restartPolicy, have.deploy?.restartPolicyType);
     if (want.restartPolicy === "ON_FAILURE") {
       compare(`${name} restart retries`, 10, have.deploy?.restartPolicyMaxRetries ?? 10);
