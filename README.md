@@ -222,8 +222,7 @@ These are not needed for local dev, but they matter in Railway:
 
 | Variable | Used by | Notes |
 |---|---|---|
-| `API_INTERNAL_URL` | `apps/web` | Required in Railway. Used by the Next.js `/api/*` rewrite, by `apps/web/src/lib/server-api.ts` for server-side data fetching, and by `apps/web/src/proxy.ts`, which refreshes better-auth's cookie cache (`GET /api/auth/get-session`) on SSR page loads when the session-data cookie has expired |
-| `WS_INTERNAL_URL` | `apps/web` | Lets Next.js rewrite `/ws` to the private WebSocket service URL when web handles the request directly |
+| `API_INTERNAL_URL` | `apps/web` | Required in Railway. Used by `apps/web/src/lib/server-api.ts` for server-side data fetching, and by `apps/web/src/proxy.ts`, which refreshes better-auth's cookie cache (`GET /api/auth/get-session`) on SSR page loads when the session-data cookie has expired |
 | `RAILWAY_DOCKERFILE_PATH` | each Railway service | Only needed for the fallback where Railway builds from source instead of pulling GHCR images |
 
 ## Scripts
@@ -368,7 +367,7 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 
 ## Deployment
 
-Use [DEPLOYMENT.md](./DEPLOYMENT.md) for the detailed Railway guide. It includes:
+The [Railway template](https://railway.com/deploy/SHLeZJ) creates the whole Railway project in one step: follow "Quick Start" in [DEPLOYMENT.md](./DEPLOYMENT.md#quick-start-the-railway-template). The rest of that guide includes:
 
 - recommended service layout
 - GHCR image-based Railway service setup (with a source-build fallback)

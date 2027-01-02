@@ -2,8 +2,8 @@
 
 This guide describes the recommended Railway deployment for this repo as a multi-service app:
 
-- `postgres` for PostgreSQL
-- `redis` for Redis
+- `Postgres` for PostgreSQL
+- `Redis` for Redis
 - `api` for the Hono API
 - `web` for the Next.js frontend
 - `ws` for the standalone WebSocket server
@@ -16,7 +16,7 @@ This guide assumes:
 - your Railway project uses the default `production` environment
 - your public app URL will look like `https://myapp-production.up.railway.app`
 - you keep `api`, `web`, and `ws` private and expose only `proxy`
-- your services are named exactly `postgres`, `redis`, `api`, `web`, `ws`, `proxy`, `migrate`, and `cron`
+- your services are named exactly `Postgres`, `Redis`, `api`, `web`, `ws`, `proxy`, `migrate`, and `cron`
 
 Those service names matter twice: the variable examples below use Railway reference variables like `${{ api.RAILWAY_PRIVATE_DOMAIN }}`, and the CI deploy script matches Railway services by these exact names when it pins images.
 
@@ -38,7 +38,7 @@ Two credentials are created *during* setup rather than up front — where to get
 - `RAILWAY_TOKEN` (a Railway project token; requires the Railway project from Step 1 to exist first)
 - `DEPENDABOT_AUTOMERGE_PAT` (a GitHub personal access token; optional)
 
-The order of operations at a glance:
+The quickest way to set up Railway is the template in the next section. Done by hand, the order of operations is:
 
 0. Push the app to GitHub<!-- template-only -->, scaffolding it from the template first<!-- /template-only --> (Step 0)
 1. Railway: project, databases, app services, public domain (Steps 1–4)
@@ -46,6 +46,21 @@ The order of operations at a glance:
 3. GitHub: environments, tokens, variables, branch protection (Step 8)
 4. First deploy: `migrate`, then the long-running services (Steps 9–10)
 5. Verify everything, then optionally wire up cron (Steps 11–12)
+
+## Quick Start: the Railway Template
+
+The [Railway template](https://railway.com/deploy/SHLeZJ) creates all eight services with their variables, secrets, health checks, private networking, cron schedule and public domain. It replaces Steps 1–7, 9, 10 and 12:
+
+1. Push your app to GitHub (Step 0), so its images get published.
+2. Open the template, set `APP_NAME` on the `api` service to your product's name, and deploy. Every other field can stay as it is. If you already have them, fill in `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY` with `EMAIL_FROM`, and the two `GOOGLE_*` values on `api`. The secrets are generated.
+3. Open the `proxy` service's domain. The home page should load. This is the starter's own build on an empty database, so sign-in doesn't work yet. `migrate` and `cron` run a placeholder image that exits at once.
+4. Add that domain to your Turnstile widget's hostnames, and to Google's redirect URIs if you use Google sign-in (Step 6). Then set what you left blank on `api`: `TURNSTILE_SECRET_KEY` (sign-up and sign-in fail without it), and `RESEND_API_KEY` with `EMAIL_FROM` (new accounts can't verify their address without them).
+5. Let Railway pull your app's images: make the GHCR packages public, or add registry credentials to `api`, `web`, `ws`, `migrate` and `cron` (end of Step 3).
+6. Set up GitHub (Step 8), with `NEXT_PUBLIC_APP_URL` set to the `proxy` domain.
+7. Run the `Redeploy All Services` workflow. It builds your app with those values, switches every service except `proxy` to your images, and runs your migrations. From then on, each push to `main` deploys what changed.
+8. Verify the deployment (Step 11).
+
+The template keeps `APP_NAME` and the two generated secrets on `api`, and the other services reference them there. The steps below use shared variables instead. Both work.
 
 ## Railway Features This Guide Uses
 
@@ -73,8 +88,8 @@ Traffic flow in production:
 3. `proxy` routes `/ws` to `ws`.
 4. `proxy` routes everything else to `web`.
 5. `ws` calls back into `api` over Railway private networking.
-6. `api` and `ws` both use `redis` (realtime backplane, presence, and API rate limiting).
-7. `api`, `migrate`, and the `cron` cleanup job use `postgres`.
+6. `api` and `ws` both use `Redis` (realtime backplane, presence, and API rate limiting).
+7. `api`, `migrate`, and the `cron` cleanup job use `Postgres`.
 
 Recommended exposure:
 
@@ -98,7 +113,7 @@ Recommended exposure:
 | `migrate` | Migration service | `ghcr.io/<owner>/<repo>/migrate` (`apps/migrate/Dockerfile`) | No | none |
 | `cron` | Scheduled job | `ghcr.io/<owner>/<repo>/cron` (`apps/cron/Dockerfile`) | No | none |
 
-`postgres` and `redis` should be added from Railway’s managed database services rather than from this repo.
+`Postgres` and `Redis` should be added from Railway’s managed database services rather than from this repo.
 
 <!-- template-only -->
 ## Step 0: Scaffold Your App and Push It to GitHub
@@ -152,13 +167,13 @@ Then push it:
 
 ## Step 2: Add Postgres and Redis
 
-1. Add a PostgreSQL service and rename it to `postgres`.
-2. Add a Redis service and rename it to `redis`.
+1. Add a PostgreSQL service. Keep the name Railway gives it, `Postgres`.
+2. Add a Redis service. Keep the name `Redis`.
 3. Wait for both to finish provisioning.
 
 Railway will provide service variables for these, including connection URLs you can reference from other services.
 
-No additional Railway services are needed for rate limiting, presence, or tracing — rate limiting and presence reuse `redis`, and tracing exports to an external OTLP backend only if you configure one (see the observability variables below).
+No additional Railway services are needed for rate limiting, presence, or tracing — rate limiting and presence reuse `Redis`, and tracing exports to an external OTLP backend only if you configure one (see the observability variables below).
 
 ## Step 3: Add the App Services
 
@@ -238,21 +253,24 @@ These are the variables I recommend configuring as shared because they are truly
 
 | Variable | Example value | Required | Used by | Notes |
 |---|---|---|---|---|
-| `APP_NAME` | `MyApp` | Optional but recommended | `api`, `web` | If omitted, the code falls back to `MyApp`. Set it anyway so the UI and emails match your brand. |
+| `APP_NAME` | `MyApp` | Optional but recommended | `api`, `proxy` | If omitted, the code falls back to `MyApp`. Set it anyway so emails and the loading page match your brand. The web app's name is `NEXT_PUBLIC_APP_NAME`, set in GitHub (Step 8). |
 | `BETTER_AUTH_URL` | `https://myapp-production.up.railway.app` | Required | `api` | Required for auth callbacks and CORS, and every link in auth emails derives from it. The code falls back to localhost, so production email links will be wrong if you omit it. |
 | `BETTER_AUTH_SECRET` | `replace-with-a-long-random-secret` | Required | `api` | Generate a long random secret (`openssl rand -hex 32`) and keep it stable across deployments. The API refuses to start with this example or the one in `.env.example`. |
-| `DATABASE_URL` | `${{ postgres.DATABASE_URL }}` | Required | `api`, `migrate`, `cron` | Reference the managed Postgres service so all DB-backed services use one source of truth. |
-| `REDIS_URL` | `${{ redis.REDIS_URL }}` | Required | `api`, `ws`, optionally `cron` | Required for realtime features. Also backs API rate limiting and better-auth rate-limit storage; if Redis is unreachable, limits degrade to per-instance in-memory. |
+| `DATABASE_URL` | `${{ Postgres.DATABASE_URL }}` | Required | `api`, `migrate`, `cron` | Reference the managed Postgres service so all DB-backed services use one source of truth. |
+| `REDIS_URL` | `${{ Redis.REDIS_URL }}` | Required | `api`, `ws`, optionally `cron` | Required for realtime features. Also backs API rate limiting and better-auth rate-limit storage; if Redis is unreachable, limits degrade to per-instance in-memory. |
 | `WS_API_SECRET` | `replace-with-another-long-random-secret` | Required | `api`, `ws` | Shared secret for internal WS-to-API requests. If it is unset on `api`, the internal WS routes fail closed with `503`. Neither service starts with this example or the one in `.env.example`. |
 
 ## Step 6: Configure Per-Service Variables
 
 These should be set on each service’s own Variables tab.
 
+Set `PORT` on `api`, `web` and `ws`. Railway gives a service without one `PORT=8080`, and the private URLs below would then point at ports nothing listens on.
+
 ### `api`
 
 | Variable | Example value | Required | Notes |
 |---|---|---|---|
+| `PORT` | `3001` | Required | Must match the port in every URL that points at `api`. |
 | `DATABASE_URL` | `${{ shared.DATABASE_URL }}` | Required | Shared DB connection string. |
 | `REDIS_URL` | `${{ shared.REDIS_URL }}` | Required | Realtime publishing, API rate limiting, and better-auth rate-limit storage (keys under `app:rl:*`). |
 | `BETTER_AUTH_SECRET` | `${{ shared.BETTER_AUTH_SECRET }}` | Required | Keep stable. |
@@ -280,21 +298,22 @@ Google OAuth note:
 
 | Variable | Example value | Required | Notes |
 |---|---|---|---|
-| `API_INTERNAL_URL` | `http://${{ api.RAILWAY_PRIVATE_DOMAIN }}:3001` | Required | Next.js uses this server-side to rewrite `/api/*` to the private API service, at request time for server-side data fetching (`src/lib/server-api.ts`), and from `src/proxy.ts` to refresh better-auth's cookie cache (`GET /api/auth/get-session`) on SSR page loads. |
-| `WS_INTERNAL_URL` | `http://${{ ws.RAILWAY_PRIVATE_DOMAIN }}:3002` | Recommended | Next.js uses this server-side to rewrite `/ws` if requests hit the web service directly. |
-| `NEXT_PUBLIC_APP_NAME` | `${{ shared.APP_NAME }}` | Optional but recommended | If omitted, the UI falls back to `MyApp`. |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `0x4AAAAAAA...` | Required | Required for auth forms to work properly in production. |
-| `NEXT_PUBLIC_APP_URL` | `https://myapp-production.up.railway.app` | Optional but recommended | The canonical public origin (same value as `BETTER_AUTH_URL`). Sets `metadataBase` so canonical and Open Graph URLs are absolute. Unset or empty means no `metadataBase`. |
+| `PORT` | `3000` | Required | Must match the port in the proxy's `WEB_URL`. |
+| `API_INTERNAL_URL` | `http://${{ api.RAILWAY_PRIVATE_DOMAIN }}:3001` | Required | The web server uses it at request time for server-side data fetching (`src/lib/server-api.ts`), and in `src/proxy.ts` to refresh better-auth's cookie cache (`GET /api/auth/get-session`) on SSR page loads. |
+| `NEXT_PUBLIC_APP_NAME` | `${{ shared.APP_NAME }}` | Source builds only | If omitted, the UI falls back to `MyApp`. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `0x4AAAAAAA...` | Source builds only | Required for auth forms to work properly in production. |
+| `NEXT_PUBLIC_APP_URL` | `https://myapp-production.up.railway.app` | Source builds only | The canonical public origin (same value as `BETTER_AUTH_URL`). Sets `metadataBase` so canonical and Open Graph URLs are absolute. Unset or empty means no `metadataBase`. |
 
 Important build-time note:
 
-- `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `NEXT_PUBLIC_APP_URL` are build-time values for the `web` Docker image. In the GHCR image flow they come from the GitHub repository variables of the same names (see Step 8), not from Railway.
+- `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `NEXT_PUBLIC_APP_URL` are build-time values for the `web` Docker image. In the GHCR image flow they come from the GitHub repository variables of the same names (see Step 8), and setting them in Railway does nothing.
 - Changing them requires rebuilding the `web` image — use the `Redeploy All Services` workflow (see CI/CD Notes) after updating the GitHub repository variables.
 
 ### `ws`
 
 | Variable | Example value | Required | Notes |
 |---|---|---|---|
+| `PORT` | `3002` | Required | Must match the port in the proxy's `WS_URL`. |
 | `REDIS_URL` | `${{ shared.REDIS_URL }}` | Required | Redis pub/sub connection, plus presence rosters (`presence:*` hashes). |
 | `WS_API_SECRET` | `${{ shared.WS_API_SECRET }}` | Required | Must match `api`. |
 | `WS_AUTH_URL` | `http://${{ api.RAILWAY_PRIVATE_DOMAIN }}:3001/api/auth/get-session` | Required | Private API URL for validating sessions. |
@@ -365,6 +384,13 @@ Set Railway healthchecks for the long-running services:
 
 `migrate` and `cron` are not long-running web services, so they do not need HTTP healthchecks.
 
+Also set these variables on the same four services, so a deploy doesn't cut off requests in progress:
+
+| Variable | Value | What it does |
+|---|---|---|
+| `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS` | `10` | The old version keeps serving this long after the new one is healthy. |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `10` | The old version gets this long to finish open requests before it is killed. |
+
 ## Step 8: Set Up GitHub for CI/CD
 
 The CI pipeline needs a few things configured on the GitHub repository before pushes to `main` can deploy.
@@ -379,6 +405,8 @@ The CI pipeline needs a few things configured on the GitHub repository before pu
 5. Optionally add protection rules (required reviewers, deployment branch restricted to `main`) to the `production` environment — these gate both GHCR publishing and Railway mutation, since the Docker and deploy jobs run against this environment. This is also the clean way to merge the pipeline before Railway is ready: the deploy job waits for approval instead of failing.
 
 Do **not** store `RAILWAY_TOKEN` as a repository-level secret. Any workflow in the repo could read a repo-level copy without passing the `production` environment gate, which defeats the purpose of gating deploys. If you previously created a repo-level `RAILWAY_TOKEN`, delete it after moving the value to the environment secret.
+
+The exception is a private repository on GitHub Free, which has no environments. Store `RAILWAY_TOKEN` as a repository secret there (the workflows read it the same way), knowing that no approval or branch rule protects it, or upgrade the plan.
 
 `RAILWAY_TOKEN` must be a Railway **project** token — the deploy script sends it as the `Project-Access-Token` header to Railway's GraphQL API.
 
@@ -509,7 +537,7 @@ Check these in order:
 4. Register a user and confirm auth flows work.
 5. Trigger an email flow and verify email delivery if `RESEND_API_KEY` is configured.
 6. If you use Google OAuth, confirm the callback URL configured in Google matches the proxy domain.
-7. If you use the realtime example, confirm the browser connects to `/ws` through the proxy, that `api`, `ws`, and `redis` all show healthy logs, and that the online-users presence list updates when a second browser joins.
+7. If you use the realtime example, confirm the browser connects to `/ws` through the proxy, that `api`, `ws`, and `Redis` all show healthy logs, and that the online-users presence list updates when a second browser joins.
 8. If you configured tracing, confirm traces arrive in Honeycomb (or your OTLP backend) after clicking through the app.
 9. Push a trivial change to `main` and confirm the CI run publishes the affected images and the `Deploy to Railway` job summary lists the patched services and images.
 
@@ -518,7 +546,7 @@ Check these in order:
 If you want scheduled jobs:
 
 1. Create the `cron` service in Railway (named exactly `cron`) — deploys detect it by name and include it automatically from then on.
-2. Configure a schedule in Railway using a standard five-field cron expression.
+2. Configure a schedule in Railway using a standard five-field cron expression in UTC, such as `0 0 * * *` for midnight, and set the restart policy to **Never**. Without a schedule the job runs once per deploy and never again.
 3. Make sure the process exits when work is finished.
 
 The starter `apps/cron/src/cleanup.ts` exits cleanly (non-zero when any cleanup step failed), which makes it safe to run as a scheduled job and easy to alert on.
@@ -539,7 +567,7 @@ Request latency is usually dominated by **round trips to Postgres**, not query e
 
 ### Measure
 
-In the `postgres` service's "Database" tab (or any `psql` session):
+In the `Postgres` service's "Database" tab (or any `psql` session):
 
 ```sql
 -- Settings the checklist below refers to
@@ -555,8 +583,8 @@ Execution times there exclude the network. If they're small but requests are sti
 
 ### Railway checklist
 
-1. **Use the private URL.** `DATABASE_URL` should be a `*.railway.internal` host (`${{ postgres.DATABASE_URL }}`). Never use the public TCP proxy (`*.proxy.rlwy.net`) from a service: every query would leave the private network.
-2. **Use one region.** Run `api`, `postgres` (and any PgBouncer instances) in the same region; a cross-region hop multiplies into every request.
+1. **Use the private URL.** `DATABASE_URL` should be a `*.railway.internal` host (`${{ Postgres.DATABASE_URL }}`). Never use the public TCP proxy (`*.proxy.rlwy.net`) from a service: every query would leave the private network.
+2. **Use one region.** Run `api`, `Postgres` (and any PgBouncer instances) in the same region; a cross-region hop multiplies into every request.
 3. **Size the pool.** `DB_POOL_SIZE` is each API process's connection count (10 by default). Endpoints that run reads concurrently hold several connections at once, so raise it (20–30) if latency climbs under concurrent load while single requests stay fast. Keep processes × `DB_POOL_SIZE` (plus `cron` and `migrate`) below Postgres's `max_connections`, or put Railway's connection pooling (PgBouncer) in front.
 4. **Watch the pooler, if you use one.** With Railway's PgBouncer, the Postgres panel's "Clients Waiting" and "Max Wait" show whether queries queue in the pooler. If they rise under load, raise "Connections to Postgres", keeping instances × connections below `max_connections`.
 5. **Size Postgres memory.** If `shared_buffers` is still the 128 MB default and the service has the RAM, set about 25% of it. On SSD volumes, also lower `random_page_cost`:
@@ -593,7 +621,7 @@ Execution times there exclude the network. If they're small but requests are sti
 - Keep browser WebSocket traffic on same-origin `/ws`; use server-side routing env vars for upstream service URLs.
 - Keep `migrate` as a dedicated service so schema changes stay explicit and easy to rerun.
 - Keep secrets in shared variables only when multiple services need them; otherwise prefer service-local variables.
-- Keep `RAILWAY_TOKEN` only as a `production` environment secret in GitHub, never repository-level.
+- Keep `RAILWAY_TOKEN` only as a `production` environment secret in GitHub, not at repository level (Step 8 has the one exception).
 - The web app sends `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every response (`apps/web/next.config.ts`). That is fine on `*.up.railway.app`, but on a custom apex domain it forces HTTPS on every subdomain; `preload` is intentionally omitted because it is a manual, effectively irreversible submission.
 
 ## Common Mistakes
@@ -601,13 +629,15 @@ Execution times there exclude the network. If they're small but requests are sti
 | Problem | Cause | Fix |
 |---|---|---|
 | Auth links point at localhost | `BETTER_AUTH_URL` was left on the fallback — it is the sole variable controlling auth and email link origins | Set it to the real proxy domain and redeploy `api` |
-| Web requests to `/api/*` fail | `API_INTERNAL_URL` is missing or points to a public URL | Set it to the API private domain and redeploy `web` |
-| WebSocket connections fail in production | `proxy` is missing `WS_URL`, or direct web-service access is missing `WS_INTERNAL_URL` | Route browser traffic through same-origin `/ws` and set the server-side upstream URL for the service handling it |
+| The app answers `502`, but every service is running | `PORT` isn't set on `api`, `web` or `ws`, so it listens on Railway's default 8080 instead of the port in the private URLs | Set `PORT` as in Step 6 and redeploy the service |
+| Browser requests to `/api/*` fail | `API_URL` on `proxy` is missing or wrong | Set it to the API private domain and port, and redeploy `proxy` |
+| Pages load, but data fetched on the server is missing | `API_INTERNAL_URL` on `web` is missing or wrong | Set it to the API private domain and port, and redeploy `web` |
+| WebSocket connections fail in production | `proxy` is missing `WS_URL`, or the browser isn't going through the proxy | Send browser traffic to same-origin `/ws` on the proxy's domain, and set `WS_URL` on `proxy` |
 | WS auth fails, or `/api/ws/*` returns `503` | `WS_API_SECRET` does not match between `api` and `ws`, or is unset on `api` (the internal WS routes fail closed) | Use the same shared secret in both services |
 | Emails never arrive and the API logs `RESEND_API_KEY isn't set` | `RESEND_API_KEY` is unset | Add a real Resend API key and redeploy `api` |
 | Passkeys stopped working for everyone | `BETTER_AUTH_URL`'s hostname changed, and a passkey is bound to the hostname it was created on (see [Passkeys](#passkeys)) | Users sign in with a password or Google and add a new passkey under Settings → Passkeys |
-| Turnstile never validates | Site key and secret key do not match environments | Set the production site key on `web` and the matching secret on `api` |
+| Turnstile never validates | Site key and secret key do not match environments | Set the site key as the GitHub repository variable `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (Step 8) and run `Redeploy All Services`. Set the same widget's secret as `TURNSTILE_SECRET_KEY` on `api`, and check that the proxy's domain is in the widget's hostnames |
 | Latest changes do not appear after CI succeeds | The service was not affected by change detection, the `Deploy to Railway` job is waiting on the `production` environment approval, or Railway could not pull the GHCR image | Confirm the service appears in the CI run's affected list and deploy summary, approve the pending environment deployment, and make sure Railway can access `ghcr.io/<owner>/<repo>/<service>:sha-<commit>` |
 | CI deploy job fails resolving services | `RAILWAY_TOKEN` is missing from the `production` environment, is not a project token, or Railway service names do not match `web`/`api`/`ws`/`proxy`/`migrate`/`cron` | Store a Railway project token as the `production` environment secret and align service names |
 | Railway cannot pull `ghcr.io/<owner>/<repo>/<service>:latest` during first setup | The images were never published (the repo predates the CI workflow) or the GHCR packages are still private | Dispatch `Redeploy All Services` once to publish every image, then make each package public or configure registry credentials |
-| Rate limits behave differently per instance | `REDIS_URL` is unset or Redis is unreachable, so limits fall back to per-instance memory | Point `REDIS_URL` at the shared `redis` service |
+| Rate limits behave differently per instance | `REDIS_URL` is unset or Redis is unreachable, so limits fall back to per-instance memory | Point `REDIS_URL` at the shared `Redis` service |

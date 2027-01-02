@@ -1,0 +1,275 @@
+{
+  "code": "SHLeZJ",
+  "name": "Bun + Next.js + Hono starter",
+  "description": "Next.js, Hono API, WebSockets, Postgres, Redis and Caddy, wired together.",
+  "services": {
+    "Postgres": {
+      "image": "ghcr.io/railwayapp-templates/postgres-ssl:18",
+      "restartPolicy": "ON_FAILURE",
+      "volume": "/var/lib/postgresql/data",
+      "variables": {
+        "PGDATA": {
+          "value": "/var/lib/postgresql/data/pgdata",
+          "description": "Where Postgres keeps its data on the volume."
+        },
+        "PGHOST": {
+          "value": "${{RAILWAY_PRIVATE_DOMAIN}}",
+          "description": "Private hostname."
+        },
+        "PGPORT": {
+          "value": "5432",
+          "description": "Port."
+        },
+        "PGUSER": {
+          "value": "${{POSTGRES_USER}}",
+          "description": "User name."
+        },
+        "PGDATABASE": {
+          "value": "${{POSTGRES_DB}}",
+          "description": "Database name."
+        },
+        "PGPASSWORD": {
+          "value": "${{POSTGRES_PASSWORD}}",
+          "description": "Password."
+        },
+        "POSTGRES_DB": {
+          "value": "railway",
+          "description": "Database created on first start."
+        },
+        "POSTGRES_USER": {
+          "value": "postgres",
+          "description": "User created on first start."
+        },
+        "POSTGRES_PASSWORD": {
+          "value": "${{secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\")}}",
+          "description": "Generated password."
+        },
+        "DATABASE_URL": {
+          "value": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{PGDATABASE}}",
+          "description": "Connection URL for the other services."
+        },
+        "SSL_CERT_DAYS": {
+          "value": "820",
+          "description": "Days the self-signed certificate is valid."
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "value": "60",
+          "description": "Seconds Postgres gets to shut down cleanly."
+        }
+      }
+    },
+    "Redis": {
+      "image": "redis:8",
+      "restartPolicy": "ON_FAILURE",
+      "volume": "/data",
+      "startCommand": "/bin/sh -c \"rm -rf $RAILWAY_VOLUME_MOUNT_PATH/lost+found/ && exec docker-entrypoint.sh redis-server --requirepass $REDIS_PASSWORD --save 60 1 --dir $RAILWAY_VOLUME_MOUNT_PATH\"",
+      "variables": {
+        "REDISHOST": {
+          "value": "${{RAILWAY_PRIVATE_DOMAIN}}",
+          "description": "Private hostname."
+        },
+        "REDISPORT": {
+          "value": "6379",
+          "description": "Port."
+        },
+        "REDISUSER": {
+          "value": "default",
+          "description": "User name."
+        },
+        "REDIS_PASSWORD": {
+          "value": "${{secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\")}}",
+          "description": "Generated password."
+        },
+        "REDIS_URL": {
+          "value": "redis://${{REDISUSER}}:${{REDIS_PASSWORD}}@${{REDISHOST}}:${{REDISPORT}}",
+          "description": "Connection URL for the other services."
+        }
+      }
+    },
+    "migrate": {
+      "image": "ghcr.io/containerd/busybox:1.36",
+      "restartPolicy": "ON_FAILURE",
+      "variables": {
+        "DATABASE_URL": {
+          "value": "${{Postgres.DATABASE_URL}}",
+          "description": "Postgres over the private network."
+        }
+      }
+    },
+    "api": {
+      "image": "ghcr.io/cosborn2/bnh-template/api:latest",
+      "restartPolicy": "ON_FAILURE",
+      "healthcheckPath": "/api/health",
+      "variables": {
+        "PORT": {
+          "value": "3001",
+          "description": "Port the API listens on. The other services' URLs read it from here."
+        },
+        "APP_NAME": {
+          "value": "MyApp",
+          "description": "Your product's name, shown in emails and on the proxy's loading page."
+        },
+        "DATABASE_URL": {
+          "value": "${{Postgres.DATABASE_URL}}",
+          "description": "Postgres over the private network."
+        },
+        "REDIS_URL": {
+          "value": "${{Redis.REDIS_URL}}",
+          "description": "Redis over the private network."
+        },
+        "BETTER_AUTH_URL": {
+          "value": "https://${{proxy.RAILWAY_PUBLIC_DOMAIN}}",
+          "description": "The app's public address. Sign-in, CORS and email links all use it."
+        },
+        "BETTER_AUTH_SECRET": {
+          "value": "${{secret(64, \"abcdef0123456789\")}}",
+          "description": "Generated. Signs sessions, so keep it the same across deploys."
+        },
+        "WS_API_SECRET": {
+          "value": "${{secret(64, \"abcdef0123456789\")}}",
+          "description": "Generated. Lets the WebSocket service call the API."
+        },
+        "TURNSTILE_SECRET_KEY": {
+          "value": "",
+          "description": "Secret key of your Cloudflare Turnstile widget. Sign-up and sign-in fail until it is set and matches the site key built into your web image."
+        },
+        "RESEND_API_KEY": {
+          "value": "",
+          "description": "Resend API key. Without it no email is sent, so new accounts can't verify their address."
+        },
+        "EMAIL_FROM": {
+          "value": "",
+          "description": "Sender on a domain verified in Resend, such as MyApp <noreply@example.com>."
+        },
+        "GOOGLE_CLIENT_ID": {
+          "value": "",
+          "description": "Google OAuth client ID. Set both Google values to offer Google sign-in."
+        },
+        "GOOGLE_CLIENT_SECRET": {
+          "value": "",
+          "description": "Google OAuth client secret."
+        },
+        "RAILWAY_DEPLOYMENT_OVERLAP_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version keeps serving after the new one is healthy, so a deploy drops no requests."
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version gets to finish open requests before it is stopped."
+        }
+      },
+      "optional": [
+        "TURNSTILE_SECRET_KEY",
+        "RESEND_API_KEY",
+        "EMAIL_FROM",
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET"
+      ]
+    },
+    "ws": {
+      "image": "ghcr.io/cosborn2/bnh-template/ws:latest",
+      "restartPolicy": "ON_FAILURE",
+      "healthcheckPath": "/health",
+      "variables": {
+        "PORT": {
+          "value": "3002",
+          "description": "Port the WebSocket service listens on."
+        },
+        "REDIS_URL": {
+          "value": "${{Redis.REDIS_URL}}",
+          "description": "Redis over the private network."
+        },
+        "WS_API_SECRET": {
+          "value": "${{api.WS_API_SECRET}}",
+          "description": "The API's copy of the shared secret."
+        },
+        "WS_AUTH_URL": {
+          "value": "http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}/api/auth/get-session",
+          "description": "Where sessions are checked."
+        },
+        "WS_AUTHORIZE_URL": {
+          "value": "http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}/api/ws/authorize",
+          "description": "Where topic access is checked."
+        },
+        "WS_EVENTS_URL": {
+          "value": "http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}/api/ws/events",
+          "description": "Where client messages are sent."
+        },
+        "RAILWAY_DEPLOYMENT_OVERLAP_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version keeps serving after the new one is healthy, so a deploy drops no requests."
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version gets to finish open requests before it is stopped."
+        }
+      }
+    },
+    "web": {
+      "image": "ghcr.io/cosborn2/bnh-template/web:latest",
+      "restartPolicy": "ON_FAILURE",
+      "healthcheckPath": "/health",
+      "variables": {
+        "PORT": {
+          "value": "3000",
+          "description": "Port the web app listens on."
+        },
+        "API_INTERNAL_URL": {
+          "value": "http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}",
+          "description": "The API over the private network."
+        },
+        "RAILWAY_DEPLOYMENT_OVERLAP_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version keeps serving after the new one is healthy, so a deploy drops no requests."
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version gets to finish open requests before it is stopped."
+        }
+      }
+    },
+    "proxy": {
+      "image": "ghcr.io/cosborn2/bnh-template/proxy:latest",
+      "restartPolicy": "ON_FAILURE",
+      "healthcheckPath": "/robots.txt",
+      "public": true,
+      "variables": {
+        "APP_NAME": {
+          "value": "${{api.APP_NAME}}",
+          "description": "Title of the loading page."
+        },
+        "API_URL": {
+          "value": "http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}",
+          "description": "Where /api/* goes."
+        },
+        "WEB_URL": {
+          "value": "http://${{web.RAILWAY_PRIVATE_DOMAIN}}:${{web.PORT}}",
+          "description": "Where pages come from."
+        },
+        "WS_URL": {
+          "value": "http://${{ws.RAILWAY_PRIVATE_DOMAIN}}:${{ws.PORT}}",
+          "description": "Where /ws goes."
+        },
+        "RAILWAY_DEPLOYMENT_OVERLAP_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version keeps serving after the new one is healthy, so a deploy drops no requests."
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "value": "10",
+          "description": "Seconds the old version gets to finish open requests before it is stopped."
+        }
+      }
+    },
+    "cron": {
+      "image": "ghcr.io/containerd/busybox:1.36",
+      "restartPolicy": "NEVER",
+      "cronSchedule": "0 0 * * *",
+      "variables": {
+        "DATABASE_URL": {
+          "value": "${{Postgres.DATABASE_URL}}",
+          "description": "Postgres over the private network."
+        }
+      }
+    }
+  }
+}
