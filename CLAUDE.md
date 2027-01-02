@@ -28,6 +28,10 @@ by environment variables.
 - Scaffolds copy `bun.lock` (it is in `REPLACEMENT_FILES`, renamed with the
   workspaces) and install from it, so new apps start on the template's tested versions
   and the release-age gate never blocks `bun create` or the `scaffold` job.
+- New projects start from the Railway template `SHLeZJ`. `infra/railway-template/template.json`
+  says what it must contain; when a service gains a required variable, a port or a health
+  check, change that file and the template itself (its README says how), and
+  `bun infra/railway-template/check.ts` lists what still differs.
 <!-- /template-only -->
 - Never hardcode a product name in user-facing copy — read `NEXT_PUBLIC_APP_NAME` /
   `APP_NAME` (fallback `MyApp`).
