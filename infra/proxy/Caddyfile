@@ -10,6 +10,20 @@
 	}
 }
 
+# Shared by every reverse_proxy below.
+(upstream) {
+	header_up X-Real-IP {client_ip}
+	header_up X-Forwarded-For {client_ip}
+
+	# Drop idle upstream connections before the upstream does: Node closes them
+	# after 5s and Bun after 10s. Caddy's default of 2m reuses one the upstream
+	# is just closing, and the request then fails (Go retries a GET but not a
+	# POST). Keep this below the shortest idle timeout of any upstream.
+	transport http {
+		keepalive 4s
+	}
+}
+
 :{$PORT} {
 	log {
 		output stdout
@@ -64,8 +78,7 @@ Allow: /
 	handle /api/* {
 		log_append route "api"
 		reverse_proxy {$API_URL} {
-			header_up X-Real-IP {client_ip}
-			header_up X-Forwarded-For {client_ip}
+			import upstream
 		}
 		log_append upstream_host {rp.upstream.host}
 		log_append upstream_duration_ms {rp.upstream.duration_ms}
@@ -74,8 +87,7 @@ Allow: /
 	handle /ws* {
 		log_append route "ws"
 		reverse_proxy {$WS_URL} {
-			header_up X-Real-IP {client_ip}
-			header_up X-Forwarded-For {client_ip}
+			import upstream
 		}
 		log_append upstream_host {rp.upstream.host}
 		log_append upstream_duration_ms {rp.upstream.duration_ms}
@@ -84,8 +96,7 @@ Allow: /
 	handle {
 		log_append route "web"
 		reverse_proxy {$WEB_URL} {
-			header_up X-Real-IP {client_ip}
-			header_up X-Forwarded-For {client_ip}
+			import upstream
 		}
 		log_append upstream_host {rp.upstream.host}
 		log_append upstream_duration_ms {rp.upstream.duration_ms}
