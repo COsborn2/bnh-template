@@ -13,7 +13,7 @@
   "dependencies": {
     "@app/otel": "workspace:*",
     "@app/shared": "workspace:*",
-    "ioredis": "^6.1.0"
+    "ioredis": "^6.2.0"
   },
   "devDependencies": {
     "@app/test-support": "workspace:*",

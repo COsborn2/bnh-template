@@ -14,9 +14,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "resend": "^6.41.0",
+    "resend": "^6.51.2",
     "@react-email/components": "^1.0.12",
-    "@react-email/render": "^2.3.1"
+    "@react-email/render": "^2.3.2"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -24,11 +24,11 @@
   },
   "devDependencies": {
     "@app/test-support": "workspace:*",
-    "@react-email/ui": "6.11.17",
+    "@react-email/ui": "6.11.23",
     "@types/bun": "^1.4.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "react": "^19.3.1",
-    "react-email": "6.11.17",
+    "react-email": "6.11.23",
     "typescript": "^6.0.3"
   }
 }
